@@ -1,0 +1,29 @@
+node_modules/
+.next/
+out/
+build/
+.env
+.env.local
+.env*.local
+npm-debug.log*
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts
+playwright-report/
+test-results/
+tests/e2e/.screenshots/
+tests/e2e/.tmp-backend-otp.log
+
+# --- Phase 10A: secrets & sensitive artifacts (never commit) ---
+*.env
+.env.*
+!.env.example
+*credentials*
+*.pem
+*.key
+# Playwright auth state / storage snapshots contain session cookies
+playwright/.auth/
+tests/e2e/.auth/
+**/storageState*.json
+tests/e2e/.tmp*
+*.log

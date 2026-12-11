@@ -1,0 +1,237 @@
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
+import { Plus, Layers, Users, PiggyBank } from "lucide-react";
+import { AdminShell } from "@/components/layouts/AdminShell";
+import { EmptyState, ErrorState, LoadingState } from "@/components/common/CommonUi";
+import { StatusBadge } from "@/components/common/StatusBadge";
+import { Button, Card, CardContent, Input, Select } from "@/components/ui/primitives";
+import { groupsService } from "@/services/groups.service";
+import { fundChitService } from "@/services/fund-chit.service";
+import { queryKeys } from "@/hooks/queries/query-keys";
+import { useAppPreferences } from "@/i18n/I18nContext";
+import { formatPaiseToINR } from "@/lib/format";
+import type { BackendGroupStatus } from "@/types/backend";
+
+export default function AdminGroupsPage() {
+  const { t } = useAppPreferences();
+  const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [search, setSearch] = useState<string>("");
+
+  const groupsQuery = useQuery({
+    queryKey: queryKeys.groups.list({
+      limit: 50,
+      status: statusFilter !== "ALL" ? statusFilter : undefined,
+      search: search.trim() || undefined,
+    }),
+    queryFn: () =>
+      groupsService.list({
+        limit: 50,
+        status: statusFilter !== "ALL" ? (statusFilter as BackendGroupStatus) : undefined,
+        search: search.trim() || undefined,
+      }),
+  });
+
+  const fundGroupsQuery = useQuery({
+    queryKey: queryKeys.fundChit.groups({ limit: 50 }),
+    queryFn: () => fundChitService.listGroups({ limit: 50 }),
+  });
+
+  const groups = groupsQuery.data?.data ?? [];
+  const fundGroups = fundGroupsQuery.data?.data ?? [];
+
+  return (
+    <AdminShell
+      title={t("nav.groups")}
+      breadcrumbs={[
+        { label: t("nav.dashboard"), href: "/admin/dashboard" },
+        { label: t("nav.groups") },
+      ]}
+    >
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search group code or name..."
+              className="w-full sm:w-60"
+            />
+            <div className="w-full sm:w-44">
+              <Select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                aria-label="Filter by status"
+              >
+                <option value="ALL">
+                  {t("common.all")} {t("common.status")}
+                </option>
+                <option value="DRAFT">{t("status.DRAFT")}</option>
+                <option value="ACTIVE">{t("status.ACTIVE")}</option>
+                <option value="COMPLETED">{t("status.COMPLETED")}</option>
+                <option value="CANCELLED">{t("status.CANCELLED")}</option>
+              </Select>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/admin/savings">
+              <Button variant="outline">
+                <PiggyBank className="h-4 w-4" /> Manage Fund Chit Groups
+              </Button>
+            </Link>
+            <Link href="/admin/groups/new">
+              <Button>
+                <Plus className="h-4 w-4" />
+                <span>Create Regular Chit Group</span>
+              </Button>
+            </Link>
+          </div>
+        </div>
+
+        <section className="space-y-3">
+          <h2 className="text-sm font-semibold text-[var(--text-secondary)] uppercase tracking-wider">
+            Regular Chit Groups ({groups.length})
+          </h2>
+
+          {groupsQuery.isError ? (
+            <ErrorState error={groupsQuery.error} onRetry={() => void groupsQuery.refetch()} />
+          ) : groupsQuery.isLoading ? (
+            <LoadingState rows={4} />
+          ) : groups.length === 0 ? (
+            <EmptyState
+              title="No Regular Chit groups found"
+              description="Create a Regular Chit group to configure payout schedules and enroll members (unlimited enrollments supported)."
+              icon={Layers}
+              action={
+                <Link href="/admin/groups/new">
+                  <Button>
+                    <Plus className="h-4 w-4" /> Create Regular Chit Group
+                  </Button>
+                </Link>
+              }
+            />
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {groups.map((g) => (
+                <Card key={g.id} className="flex flex-col justify-between">
+                  <CardContent className="space-y-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="text-xs font-mono text-[var(--text-secondary)]">
+                          {g.groupCode}
+                        </span>
+                        <h3 className="text-base font-bold text-[var(--text-primary)] mt-0.5">
+                          {g.name}
+                        </h3>
+                      </div>
+                      <StatusBadge status={g.status} />
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <StatusBadge status={g.type} />
+                      <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 text-xs font-medium">
+                        v{g.calculationVersion}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-canvas)] p-3 text-xs">
+                      <div>
+                        <span className="text-[var(--text-secondary)] block">Duration</span>
+                        <span className="font-semibold tabular-nums">
+                          {g.durationMonths} months ({g.startMonth} → {g.endMonth})
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[var(--text-secondary)] block">
+                          Participation (Unlimited)
+                        </span>
+                        <span className="font-semibold tabular-nums flex items-center gap-1">
+                          <Users className="h-3.5 w-3.5 text-[#166534]" />
+                          {g.distinctMemberCount} members • {g.totalEnrollments} chits
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[var(--text-secondary)] block">Contribution</span>
+                        <span className="font-semibold tabular-nums">
+                          {formatPaiseToINR(g.baseContributionPaise ?? 0)} →{" "}
+                          {formatPaiseToINR(g.postPayoutContributionPaise ?? 0)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[var(--text-secondary)] block">Payout Range</span>
+                        <span className="font-semibold tabular-nums">
+                          {formatPaiseToINR(g.firstMonthPayoutPaise ?? g.initialPayoutPaise ?? 0)} →{" "}
+                          {formatPaiseToINR(g.finalMonthPayoutPaise ?? g.initialPayoutPaise ?? 0)}
+                        </span>
+                      </div>
+                    </div>
+
+                    {g.description && (
+                      <p className="text-xs text-[var(--text-secondary)] line-clamp-2">
+                        {g.description}
+                      </p>
+                    )}
+
+                    <div className="pt-2 border-t border-[var(--border-soft)]">
+                      <Link href={`/admin/groups/${g.id}`} className="w-full block">
+                        <Button variant="outline" className="w-full">
+                          <Layers className="h-4 w-4" />
+                          <span>{t("pages.openGroupDetails")}</span>
+                        </Button>
+                      </Link>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Permanent Fund Chit Groups Reference */}
+        {fundGroups.length > 0 && (
+          <section className="space-y-3 pt-2 border-t border-[var(--border-soft)]">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-[var(--text-secondary)] uppercase tracking-wider">
+                Permanent Fund Chit Groups ({fundGroups.length})
+              </h2>
+              <Link href="/admin/savings" className="text-xs font-medium text-[#166534] hover:underline">
+                Open Fund Chit Workspace →
+              </Link>
+            </div>
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {fundGroups.map((fg) => (
+                <Card key={fg.id}>
+                  <CardContent className="space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="text-xs font-mono text-[var(--text-secondary)]">
+                          {fg.groupCode}
+                        </span>
+                        <h3 className="text-base font-bold">{fg.groupName}</h3>
+                      </div>
+                      <StatusBadge status={fg.status} />
+                    </div>
+                    <StatusBadge status="FUND_CHIT" />
+                    {fg.description && (
+                      <p className="text-xs text-[var(--text-secondary)] line-clamp-2">
+                        {fg.description}
+                      </p>
+                    )}
+                    <Link href="/admin/savings" className="block pt-2">
+                      <Button variant="outline" size="sm" className="w-full">
+                        Manage Terms & Cycles
+                      </Button>
+                    </Link>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+    </AdminShell>
+  );
+}
