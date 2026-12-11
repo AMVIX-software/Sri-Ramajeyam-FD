@@ -11,7 +11,7 @@ export default function MemberReceiptsPage() {
     <MemberShell title={t("nav.receipts")}>
       <Suspense
         fallback={
-          <div className="p-6 text-xs text-[var(--text-secondary)]">Loading receipts...</div>
+          <div className="p-6 text-xs text-[var(--text-secondary)]">{t("memberPages.receipts.loading")}</div>
         }
       >
         <ReceiptWorkspace scope="member" />

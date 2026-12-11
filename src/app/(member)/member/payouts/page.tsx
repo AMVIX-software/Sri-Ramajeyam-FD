@@ -17,7 +17,8 @@ import { useAppPreferences } from "@/i18n/I18nContext";
 import { formatDateDDMMYYYY, formatPaiseToINR } from "@/lib/format";
 
 export default function MemberPayoutsPage() {
-  const { t } = useAppPreferences();
+  const { t, hasKey } = useAppPreferences();
+  const methodLabel = (m: string) => (hasKey(`methods.${m}`) ? t(`methods.${m}`) : m);
   const queryClient = useQueryClient();
 
   const [reqOpen, setReqOpen] = useState(false);
@@ -57,7 +58,7 @@ export default function MemberPayoutsPage() {
         requestNotes: notes.trim() || undefined,
       }),
     onSuccess: (created) => {
-      toast.success(`Payout request ${created.requestCode} submitted for admin review.`);
+      toast.success(t("memberPages.payouts.requestSubmitted", { code: created.requestCode }));
       setReqOpen(false);
       setEnrollmentId("");
       setNotes("");
@@ -70,7 +71,7 @@ export default function MemberPayoutsPage() {
     mutationFn: (requestId: string) =>
       payoutRequestsService.cancel(requestId, "Cancelled by member"),
     onSuccess: () => {
-      toast.success("Payout request cancelled.");
+      toast.success(t("memberPages.payouts.requestCancelled"));
       invalidate();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -85,10 +86,10 @@ export default function MemberPayoutsPage() {
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs text-[var(--text-secondary)]">
-            Payout requests are subject to available group funds and admin approval. Post-payout installment increases begin only after actual disbursement.
+            {t("memberPages.payouts.intro")}
           </p>
           <Button size="sm" onClick={() => setReqOpen(true)}>
-            <Plus className="h-4 w-4" /> Submit Payout Request
+            <Plus className="h-4 w-4" /> {t("memberPages.payouts.submitRequest")}
           </Button>
         </div>
 
@@ -100,8 +101,8 @@ export default function MemberPayoutsPage() {
           <LoadingState rows={4} />
         ) : requests.length === 0 && payouts.length === 0 && settlements.length === 0 ? (
           <EmptyState
-            title="No payout requests or disbursements"
-            description="Submit a payout request for any eligible active Regular Chit enrollment."
+            title={t("memberPages.payouts.emptyTitle")}
+            description={t("memberPages.payouts.emptyDesc")}
             icon={HandCoins}
           />
         ) : (
@@ -109,7 +110,7 @@ export default function MemberPayoutsPage() {
             {requests.length > 0 && (
               <Card>
                 <CardHeader>
-                  <CardTitle>My Payout Requests ({requests.length})</CardTitle>
+                  <CardTitle>{t("memberPages.payouts.requestsHeading", { count: requests.length })}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
                   {requests.map((r) => (
@@ -125,9 +126,13 @@ export default function MemberPayoutsPage() {
                           <StatusBadge status={r.status} />
                         </div>
                         <p className="text-[var(--text-secondary)] mt-1">
-                          {r.group?.name} ({r.enrollment?.enrollmentCode}) • Requested M
-                          {r.requestedGroupMonth} ({formatPaiseToINR(r.originalQuotedAmountPaise)}) • Current Entitled{" "}
-                          <strong>{formatPaiseToINR(r.currentApplicablePayoutPaise)}</strong>
+                          {t("memberPages.payouts.requestedLine", {
+                            group: r.group?.name ?? "",
+                            enrollment: r.enrollment?.enrollmentCode ?? "",
+                            month: r.requestedGroupMonth,
+                            quoted: formatPaiseToINR(r.originalQuotedAmountPaise),
+                            entitled: formatPaiseToINR(r.currentApplicablePayoutPaise),
+                          })}
                         </p>
                       </div>
                       {(r.status === "PENDING" || r.status === "APPROVED" || r.status === "AWAITING_FUNDS") && (
@@ -137,7 +142,7 @@ export default function MemberPayoutsPage() {
                           disabled={cancelMut.isPending}
                           onClick={() => cancelMut.mutate(r.requestId)}
                         >
-                          <XCircle className="h-3.5 w-3.5" /> Cancel
+                          <XCircle className="h-3.5 w-3.5" /> {t("common.cancel")}
                         </Button>
                       )}
                     </div>
@@ -149,7 +154,7 @@ export default function MemberPayoutsPage() {
             {payouts.length > 0 && (
               <Card>
                 <CardHeader>
-                  <CardTitle>Disbursed Payouts ({payouts.length})</CardTitle>
+                  <CardTitle>{t("memberPages.payouts.disbursedHeading", { count: payouts.length })}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
                   {payouts.map((p) => (
@@ -159,8 +164,12 @@ export default function MemberPayoutsPage() {
                     >
                       <div>
                         <span className="font-mono font-bold text-[#166534]">{p.payoutCode}</span>{" "}
-                        • Month {p.actualDisbursementGroupMonth} •{" "}
-                        {formatDateDDMMYYYY(p.disbursementDate)} ({p.paymentMethod})
+                        •{" "}
+                        {t("memberPages.payouts.disbursedLine", {
+                          month: p.actualDisbursementGroupMonth,
+                          date: formatDateDDMMYYYY(p.disbursementDate),
+                          method: methodLabel(p.paymentMethod),
+                        })}
                       </div>
                       <div className="flex items-center gap-2.5">
                         <span className="font-bold tabular-nums text-sm">
@@ -168,7 +177,7 @@ export default function MemberPayoutsPage() {
                         </span>
                         <Link href={`/member/receipts?id=${p.receiptId}`}>
                           <Button size="sm" variant="outline">
-                            Voucher PDF
+                            {t("memberPages.payouts.voucherPdf")}
                           </Button>
                         </Link>
                       </div>
@@ -181,7 +190,7 @@ export default function MemberPayoutsPage() {
             {settlements.length > 0 && (
               <Card>
                 <CardHeader>
-                  <CardTitle>Regular Chit Maturity Settlements ({settlements.length})</CardTitle>
+                  <CardTitle>{t("memberPages.payouts.settlementsHeading", { count: settlements.length })}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2.5 text-xs">
                   {settlements.map((s) => (
@@ -190,8 +199,8 @@ export default function MemberPayoutsPage() {
                       className="rounded-xl border border-[var(--border-soft)] p-3 flex flex-wrap justify-between gap-2"
                     >
                       <div>
-                        <span className="font-mono font-semibold">{s.settlementCode}</span> • Gross{" "}
-                        {formatPaiseToINR(s.grossEntitlementPaise)}
+                        <span className="font-mono font-semibold">{s.settlementCode}</span> •{" "}
+                        {t("memberPages.payouts.gross", { amount: formatPaiseToINR(s.grossEntitlementPaise) })}
                       </div>
                       <div className="flex gap-2">
                         <StatusBadge status={s.reviewStatus} />
@@ -206,7 +215,7 @@ export default function MemberPayoutsPage() {
         )}
       </div>
 
-      <Modal open={reqOpen} onClose={() => setReqOpen(false)} title="Submit Payout Request">
+      <Modal open={reqOpen} onClose={() => setReqOpen(false)} title={t("memberPages.payouts.modalTitle")}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -216,7 +225,7 @@ export default function MemberPayoutsPage() {
         >
           <div>
             <Label htmlFor="mpr-enr" required>
-              Eligible Active Enrollment
+              {t("memberPages.payouts.eligibleEnrollment")}
             </Label>
             <Select
               id="mpr-enr"
@@ -224,7 +233,7 @@ export default function MemberPayoutsPage() {
               value={enrollmentId}
               onChange={(e) => setEnrollmentId(e.target.value)}
             >
-              <option value="">-- Select enrollment --</option>
+              <option value="">{t("memberPages.payouts.selectEnrollment")}</option>
               {(enrollmentsQuery.data ?? [])
                 .filter((e) => e.status === "ACTIVE" && e.payoutStatus === "NOT_RECEIVED")
                 .map((e) => (
@@ -235,15 +244,15 @@ export default function MemberPayoutsPage() {
             </Select>
           </div>
           <div>
-            <Label htmlFor="mpr-notes">Notes (Optional)</Label>
+            <Label htmlFor="mpr-notes">{t("memberPages.payouts.notesOptional")}</Label>
             <Input id="mpr-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
           <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
             <Button variant="outline" onClick={() => setReqOpen(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={submitMut.isPending}>
-              Submit Request
+              {t("memberPages.payouts.submitBtn")}
             </Button>
           </div>
         </form>

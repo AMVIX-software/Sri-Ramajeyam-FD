@@ -112,7 +112,7 @@ function AdminMembersInner() {
       },
       {
         accessorKey: "loginEnabled",
-        header: () => "Login Access",
+        header: () => t("adminCore.members.loginAccess"),
         cell: ({ row }) => (
           <StatusBadge status={row.original.loginEnabled ? "ACTIVE" : "INACTIVE"} />
         ),
@@ -139,7 +139,14 @@ function AdminMembersInner() {
   );
 
   const exportCsv = () => {
-    const header = ["Member Code", "Name", "Mobile", "Login Access", "Status", "Joined Date"];
+    const header = [
+      t("adminCore.members.csv.memberCode"),
+      t("adminCore.members.csv.name"),
+      t("adminCore.members.csv.mobile"),
+      t("adminCore.members.loginAccess"),
+      t("common.status"),
+      t("adminCore.members.csv.joinedDate"),
+    ];
     const csvRows = [
       header.map((c) => sanitizeSpreadsheetCell(c)).join(","),
       ...members.map((m) =>
@@ -159,7 +166,7 @@ function AdminMembersInner() {
       new Blob([`\uFEFF${csvRows.join("\n")}`], { type: "text/csv;charset=utf-8;" }),
       "members-directory.csv",
     );
-    toast.success("Member directory CSV exported.");
+    toast.success(t("adminCore.members.csv.exported"));
   };
 
   return (
@@ -175,7 +182,7 @@ function AdminMembersInner() {
               <Input
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Search name, code, mobile..."
+                placeholder={t("adminCore.members.searchPlaceholder")}
                 className="pl-9"
               />
             </div>
@@ -188,7 +195,7 @@ function AdminMembersInner() {
                   setPage(1);
                 }}
               >
-                <option value="ALL">All Regular Chit Groups</option>
+                <option value="ALL">{t("adminCore.members.allGroups")}</option>
                 {groups.map((g) => (
                   <option key={g.id} value={g.id}>
                     {g.groupCode} — {g.name}
@@ -216,10 +223,10 @@ function AdminMembersInner() {
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
               >
-                <option value="createdAt">Recently Added</option>
-                <option value="joinedAt">Joined Date</option>
-                <option value="name">Name (A–Z)</option>
-                <option value="memberCode">Member Code</option>
+                <option value="createdAt">{t("adminCore.members.sort.createdAt")}</option>
+                <option value="joinedAt">{t("adminCore.members.sort.joinedAt")}</option>
+                <option value="name">{t("adminCore.members.sort.name")}</option>
+                <option value="memberCode">{t("adminCore.members.sort.memberCode")}</option>
               </Select>
             </div>
           </div>
@@ -244,13 +251,13 @@ function AdminMembersInner() {
           <LoadingState rows={6} />
         ) : members.length === 0 ? (
           <EmptyState
-            title="No members found"
-            description="No member profiles match your search or filters."
+            title={t("adminCore.members.emptyTitle")}
+            description={t("adminCore.members.emptyDesc")}
             icon={Users}
             action={
               <Link href="/admin/members/new">
                 <Button>
-                  <UserPlus className="h-4 w-4" /> Add Member
+                  <UserPlus className="h-4 w-4" /> {t("pages.addMember")}
                 </Button>
               </Link>
             }
@@ -276,7 +283,7 @@ function AdminMembersInner() {
                       <StatusBadge status={m.status} />
                     </div>
                     <div className="flex items-center justify-between pt-2 border-t border-[var(--border-soft)] text-xs">
-                      <span>Joined: {formatDateDDMMYYYY(m.joinedAt)}</span>
+                      <span>{t("adminCore.members.joined")}: {formatDateDDMMYYYY(m.joinedAt)}</span>
                       <Link href={`/admin/members/${m.id}`}>
                         <Button size="sm" variant="outline">
                           {t("common.view")}
@@ -293,7 +300,7 @@ function AdminMembersInner() {
         {meta && meta.total > 0 && meta.totalPages > 1 && (
           <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
             <span>
-              Total: {meta.total} member(s) • Page {meta.page} / {meta.totalPages}
+              {t("adminCore.members.totalSummary", { total: String(meta.total), page: String(meta.page), pages: String(meta.totalPages) })}
             </span>
             <div className="flex items-center gap-2">
               <Button
@@ -321,10 +328,11 @@ function AdminMembersInner() {
 }
 
 export default function AdminMembersPage() {
+  const { t } = useAppPreferences();
   return (
     <Suspense
       fallback={
-        <div className="p-6 text-xs text-[var(--text-secondary)]">Loading members directory...</div>
+        <div className="p-6 text-xs text-[var(--text-secondary)]">{t("adminCore.members.loading")}</div>
       }
     >
       <AdminMembersInner />

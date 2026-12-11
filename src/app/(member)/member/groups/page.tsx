@@ -35,8 +35,8 @@ export default function MemberGroupsPage() {
           <LoadingState rows={4} />
         ) : rows.length === 0 ? (
           <EmptyState
-            title="No active or historical enrollments"
-            description="Enrollments assigned by the group administrator will appear here independently."
+            title={t("memberPages.groups.emptyTitle")}
+            description={t("memberPages.groups.emptyDesc")}
             icon={Layers}
           />
         ) : (
@@ -59,33 +59,33 @@ export default function MemberGroupsPage() {
 
                   {enr.termInfo && (
                     <div className="text-xs text-[var(--text-secondary)]">
-                      Term: <strong>{enr.termInfo.termCode}</strong> •{" "}
+                      {t("memberPages.groups.term")} <strong>{enr.termInfo.termCode}</strong> •{" "}
                       <StatusBadge status={enr.termInfo.collectionSchedule} />
                     </div>
                   )}
 
                   <div className="grid grid-cols-2 gap-3 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-canvas)] p-3 text-xs">
                     <div>
-                      <span className="text-[var(--text-secondary)] block">Progress</span>
+                      <span className="text-[var(--text-secondary)] block">{t("memberPages.groups.progress")}</span>
                       <strong className="tabular-nums">
                         {enr.completedCyclesOrMonths} / {enr.totalDuration}
                       </strong>
                     </div>
                     <div>
-                      <span className="text-[var(--text-secondary)] block">Installment Rate</span>
+                      <span className="text-[var(--text-secondary)] block">{t("memberPages.groups.installmentRate")}</span>
                       <strong className="tabular-nums">
                         {formatPaiseToINR(enr.fixedContributionOrSavingsPaise)}
                       </strong>
                     </div>
                     <div>
-                      <span className="text-[var(--text-secondary)] block">Paid / Due to Date</span>
+                      <span className="text-[var(--text-secondary)] block">{t("memberPages.groups.paidDueToDate")}</span>
                       <strong className="tabular-nums text-[#166534]">
                         {formatPaiseToINR(enr.actualAmountPaidToDatePaise)}
                       </strong>{" "}
                       / {formatPaiseToINR(enr.scheduledAmountDueToDatePaise)}
                     </div>
                     <div>
-                      <span className="text-[var(--text-secondary)] block">Outstanding</span>
+                      <span className="text-[var(--text-secondary)] block">{t("memberPages.groups.outstanding")}</span>
                       <strong className="tabular-nums text-[#D97706]">
                         {formatPaiseToINR(enr.outstandingAmountDuePaise)}
                       </strong>
@@ -94,10 +94,11 @@ export default function MemberGroupsPage() {
 
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
                     <span>
-                      Next due:{" "}
-                      {enr.nextCollectionDate
-                        ? `${formatDateDDMMYYYY(enr.nextCollectionDate)} (${formatPaiseToINR(enr.nextDueAmountPaise)})`
-                        : "None"}
+                      {t("memberPages.groups.nextDue", {
+                        value: enr.nextCollectionDate
+                          ? `${formatDateDDMMYYYY(enr.nextCollectionDate)} (${formatPaiseToINR(enr.nextDueAmountPaise)})`
+                          : t("memberPages.groups.none"),
+                      })}
                     </span>
                     <StatusBadge status={enr.payoutOrFundStatus} />
                   </div>
@@ -114,7 +115,7 @@ export default function MemberGroupsPage() {
                       className="flex-1"
                     >
                       <Button variant="outline" className="w-full" size="sm">
-                        View Schedule & Statement
+                        {t("memberPages.groups.viewSchedule")}
                       </Button>
                     </Link>
                   </div>

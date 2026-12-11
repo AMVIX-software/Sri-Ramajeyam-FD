@@ -27,48 +27,48 @@ export default function AdminProfilePage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <UserCircle className="h-4 w-4 text-[#166534]" />
-              <span>Administrator Account</span>
+              <span>{t("adminCore.profile.accountTitle")}</span>
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold">Account Status</span>
+              <span className="font-semibold">{t("adminCore.profile.accountStatus")}</span>
               <StatusBadge status={user?.status ?? "ACTIVE"} />
             </div>
             <div>
-              <Label>Full Name</Label>
+              <Label>{t("adminCore.profile.fullName")}</Label>
               <Input value={user?.name ?? ""} readOnly />
             </div>
             <div>
-              <Label>Registered Mobile</Label>
+              <Label>{t("adminCore.profile.mobile")}</Label>
               <Input value={user?.phoneNumber ?? ""} readOnly />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <Label>Role</Label>
+                <Label>{t("adminCore.profile.role")}</Label>
                 <Input value={user?.role ?? "ADMIN"} readOnly />
               </div>
               <div>
-                <Label>Last Login (IST)</Label>
+                <Label>{t("adminCore.profile.lastLogin")}</Label>
                 <Input value={formatDateTimeIST(user?.lastLoginAt)} readOnly />
               </div>
             </div>
             <div>
-              <Label>Display Language</Label>
+              <Label>{t("adminCore.profile.language")}</Label>
               <div className="flex gap-2">
                 <Button
                   size="sm"
                   variant={locale === "en" ? "primary" : "outline"}
                   onClick={() => setLocale("en")}
                 >
-                  English
+                  {t("common.english")}
                 </Button>
                 <Button
                   size="sm"
                   variant={locale === "ta" ? "primary" : "outline"}
                   onClick={() => setLocale("ta")}
                 >
-                  தமிழ்
+                  {t("common.tamil")}
                 </Button>
               </div>
             </div>
@@ -79,17 +79,17 @@ export default function AdminProfilePage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-[#166534]" />
-              <span>Security & Session Controls</span>
+              <span>{t("adminCore.profile.securityTitle")}</span>
             </CardTitle>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
             <Link href="/change-password">
               <Button variant="outline" size="sm">
-                <KeyRound className="h-3.5 w-3.5" /> Change Password (Revokes All Sessions)
+                <KeyRound className="h-3.5 w-3.5" /> {t("adminCore.profile.changePassword")}
               </Button>
             </Link>
             <Button variant="danger" size="sm" onClick={() => void logout()}>
-              <LogOut className="h-3.5 w-3.5" /> Sign Out
+              <LogOut className="h-3.5 w-3.5" /> {t("adminCore.profile.signOut")}
             </Button>
           </CardContent>
         </Card>

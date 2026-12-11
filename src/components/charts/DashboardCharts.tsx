@@ -20,6 +20,7 @@ import {
 } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle, Skeleton } from "@/components/ui/primitives";
 import { formatPaiseToINR } from "@/lib/format";
+import { useAppPreferences } from "@/i18n/I18nContext";
 import type {
   CashFlowTrendPoint,
   CollectionTrendPoint,
@@ -43,16 +44,17 @@ export function CollectionTrendsChart({
   data: CollectionTrendPoint[];
   loading?: boolean;
 }) {
+  const { t } = useAppPreferences();
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Collection Trends (Expected vs Actual vs Outstanding)</CardTitle>
+        <CardTitle>{t("shared.charts.collectionTitle")}</CardTitle>
       </CardHeader>
       <CardContent>
         {loading ? (
           <Skeleton className="h-64 w-full" />
         ) : data.length === 0 ? (
-          <ChartEmptyState message="No collection trend records for the selected period." />
+          <ChartEmptyState message={t("shared.charts.collectionEmpty")} />
         ) : (
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -67,19 +69,19 @@ export function CollectionTrendsChart({
                 <Legend wrapperStyle={{ fontSize: "12px" }} />
                 <Bar
                   dataKey="expectedCollectionsPaise"
-                  name="Expected"
+                  name={t("shared.charts.expected")}
                   fill="#94A3B8"
                   radius={[4, 4, 0, 0]}
                 />
                 <Bar
                   dataKey="actualCollectionsPaise"
-                  name="Actual Collected"
+                  name={t("shared.charts.actualCollected")}
                   fill="#166534"
                   radius={[4, 4, 0, 0]}
                 />
                 <Bar
                   dataKey="outstandingCollectionsPaise"
-                  name="Outstanding"
+                  name={t("shared.charts.outstanding")}
                   fill="#D97706"
                   radius={[4, 4, 0, 0]}
                 />
@@ -99,16 +101,17 @@ export function CashFlowTrendsChart({
   data: CashFlowTrendPoint[];
   loading?: boolean;
 }) {
+  const { t } = useAppPreferences();
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Cash Flow Trends (Inflows, Outflows & Closing Cash)</CardTitle>
+        <CardTitle>{t("shared.charts.cashFlowTitle")}</CardTitle>
       </CardHeader>
       <CardContent>
         {loading ? (
           <Skeleton className="h-64 w-full" />
         ) : data.length === 0 ? (
-          <ChartEmptyState message="No cash movement entries in the selected period." />
+          <ChartEmptyState message={t("shared.charts.cashFlowEmpty")} />
         ) : (
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -124,7 +127,7 @@ export function CashFlowTrendsChart({
                 <Area
                   type="monotone"
                   dataKey="cashInflowsPaise"
-                  name="Cash Inflows"
+                  name={t("shared.charts.cashInflows")}
                   stroke="#166534"
                   fill="#DCFCE7"
                   strokeWidth={2}
@@ -132,7 +135,7 @@ export function CashFlowTrendsChart({
                 <Area
                   type="monotone"
                   dataKey="cashOutflowsPaise"
-                  name="Cash Outflows"
+                  name={t("shared.charts.cashOutflows")}
                   stroke="#DC2626"
                   fill="#FEE2E2"
                   strokeWidth={2}
@@ -140,7 +143,7 @@ export function CashFlowTrendsChart({
                 <Line
                   type="monotone"
                   dataKey="closingCashPaise"
-                  name="Closing Cash"
+                  name={t("shared.charts.closingCash")}
                   stroke="#C9A227"
                   strokeWidth={2.5}
                 />
@@ -160,16 +163,17 @@ export function IncomeExpenseTrendsChart({
   data: IncomeExpenseTrendPoint[];
   loading?: boolean;
 }) {
+  const { t } = useAppPreferences();
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Recognized Income, Expenses & Management P&L</CardTitle>
+        <CardTitle>{t("shared.charts.incomeTitle")}</CardTitle>
       </CardHeader>
       <CardContent>
         {loading ? (
           <Skeleton className="h-64 w-full" />
         ) : data.length === 0 ? (
-          <ChartEmptyState message="No recognized income or expense data for this period." />
+          <ChartEmptyState message={t("shared.charts.incomeEmpty")} />
         ) : (
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -185,21 +189,21 @@ export function IncomeExpenseTrendsChart({
                 <Line
                   type="monotone"
                   dataKey="recognizedInterestIncomePaise"
-                  name="Interest Income"
+                  name={t("shared.charts.interestIncome")}
                   stroke="#166534"
                   strokeWidth={2}
                 />
                 <Line
                   type="monotone"
                   dataKey="borrowingInterestExpensePaise"
-                  name="Borrowing Interest"
+                  name={t("shared.charts.borrowingInterest")}
                   stroke="#D97706"
                   strokeWidth={2}
                 />
                 <Line
                   type="monotone"
                   dataKey="netProfitOrLossPaise"
-                  name="Net Profit / Loss"
+                  name={t("shared.charts.netProfitLoss")}
                   stroke="#2563EB"
                   strokeWidth={2.5}
                 />
@@ -219,17 +223,18 @@ export function InflowCompositionPieChart({
   items: Array<{ name: string; valuePaise: number }>;
   loading?: boolean;
 }) {
+  const { t } = useAppPreferences();
   const nonZero = items.filter((i) => i.valuePaise > 0);
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Cash Inflow Composition</CardTitle>
+        <CardTitle>{t("shared.charts.inflowTitle")}</CardTitle>
       </CardHeader>
       <CardContent>
         {loading ? (
           <Skeleton className="h-64 w-full" />
         ) : nonZero.length === 0 ? (
-          <ChartEmptyState message="No cash inflows recorded in selected period." />
+          <ChartEmptyState message={t("shared.charts.inflowEmpty")} />
         ) : (
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">

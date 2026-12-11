@@ -19,6 +19,18 @@ export default function MemberChangePasswordPage() {
   const { t } = useAppPreferences();
   const { logout } = useAuth();
   const [submitting, setSubmitting] = useState(false);
+  const tv = (msg?: string) => {
+    const map: Record<string, string> = {
+      "Current password is required": "currentRequired",
+      "New password must be at least 12 characters": "min12",
+      "New password cannot exceed 72 characters": "max72",
+      "Must include at least one uppercase letter": "upper",
+      "Must include at least one number": "number",
+      "Please confirm your new password": "confirmRequired",
+      "Passwords do not match": "mismatch",
+    };
+    return msg && map[msg] ? t(`memberPages.password.v.${map[msg]}`) : msg;
+  };
 
   const {
     register,
@@ -35,13 +47,13 @@ export default function MemberChangePasswordPage() {
         currentPassword: values.currentPassword,
         newPassword: values.newPassword,
       });
-      toast.success("Password updated. Please sign in with your new password.");
+      toast.success(t("memberPages.password.updatedSignIn"));
       await logout();
     } catch (err) {
       toast.error(
         getErrorMessage(
           err,
-          "Unable to change password (OTP-only accounts must ask admin to enable password login).",
+          t("memberPages.password.memberFallbackError"),
         ),
       );
     } finally {
@@ -55,38 +67,38 @@ export default function MemberChangePasswordPage() {
         <Card>
           <CardContent>
             <p className="text-xs text-[var(--text-secondary)] mb-4">
-              Password-enabled accounts can update their password here (12–72 characters, including at least one uppercase letter and one number). Updating revokes all active sessions.
+              {t("memberPages.password.memberIntro")}
             </p>
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
               <div>
                 <Label htmlFor="currentPassword" required>
-                  Current Password
+                  {t("memberPages.password.current")}
                 </Label>
                 <Input id="currentPassword" type="password" {...register("currentPassword")} />
                 {errors.currentPassword && (
-                  <p className="mt-1 text-xs text-[#DC2626]">{errors.currentPassword.message}</p>
+                  <p className="mt-1 text-xs text-[#DC2626]">{tv(errors.currentPassword.message)}</p>
                 )}
               </div>
               <div>
                 <Label htmlFor="newPassword" required>
-                  New Password
+                  {t("memberPages.password.new")}
                 </Label>
                 <Input id="newPassword" type="password" {...register("newPassword")} />
                 {errors.newPassword && (
-                  <p className="mt-1 text-xs text-[#DC2626]">{errors.newPassword.message}</p>
+                  <p className="mt-1 text-xs text-[#DC2626]">{tv(errors.newPassword.message)}</p>
                 )}
               </div>
               <div>
                 <Label htmlFor="confirmPassword" required>
-                  Confirm New Password
+                  {t("memberPages.password.confirm")}
                 </Label>
                 <Input id="confirmPassword" type="password" {...register("confirmPassword")} />
                 {errors.confirmPassword && (
-                  <p className="mt-1 text-xs text-[#DC2626]">{errors.confirmPassword.message}</p>
+                  <p className="mt-1 text-xs text-[#DC2626]">{tv(errors.confirmPassword.message)}</p>
                 )}
               </div>
               <Button type="submit" className="w-full" disabled={submitting}>
-                {submitting ? "Updating..." : "Save New Password"}
+                {submitting ? t("memberPages.password.updating") : t("memberPages.password.saveNew")}
               </Button>
             </form>
           </CardContent>

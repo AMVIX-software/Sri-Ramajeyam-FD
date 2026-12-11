@@ -28,7 +28,7 @@ function isSafeInternalPath(path: string | null): path is string {
 function LoginPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { locale, t } = useAppPreferences();
+  const { t } = useAppPreferences();
   const { status, user, loginWithPassword, requestOtp, verifyOtp } = useAuth();
 
   const [mode, setMode] = useState<"ADMIN" | "MEMBER_OTP">("ADMIN");
@@ -86,16 +86,16 @@ function LoginPageInner() {
     setFormError(null);
     const e164 = normalizeIndianPhoneToE164(values.mobile);
     if (!e164) {
-      setFormError("Enter a valid 10-digit Indian mobile number.");
+      setFormError(t("shared.login.invalidMobile"));
       return;
     }
     setSubmitting(true);
     try {
       const signedUser = await loginWithPassword(e164, values.password);
-      toast.success(`Signed in as ${signedUser.name}`);
+      toast.success(t("shared.login.signedInAs", { name: signedUser.name }));
       router.replace(signedUser.role === "MEMBER" ? "/member/dashboard" : "/admin/dashboard");
     } catch (err) {
-      const msg = getErrorMessage(err, "Unable to sign in. Verify your credentials.");
+      const msg = getErrorMessage(err, t("shared.login.signInFailed"));
       setFormError(msg);
       toast.error(msg);
     } finally {
@@ -107,7 +107,7 @@ function LoginPageInner() {
     setFormError(null);
     const e164 = normalizeIndianPhoneToE164(values.mobile);
     if (!e164) {
-      setFormError("Enter a valid 10-digit Indian mobile number.");
+      setFormError(t("shared.login.invalidMobile"));
       return;
     }
     setSubmitting(true);
@@ -118,9 +118,9 @@ function LoginPageInner() {
       otpVerifyForm.setValue("otp", "");
       setOtpRequested(true);
       setResendCooldown(res.resendAfter || 60);
-      toast.success("If the member account is active, a development OTP has been issued.");
+      toast.success(t("shared.login.otpIssued"));
     } catch (err) {
-      const msg = getErrorMessage(err, "Failed to request OTP.");
+      const msg = getErrorMessage(err, t("shared.login.otpRequestFailed"));
       setFormError(msg);
       toast.error(msg);
     } finally {
@@ -132,16 +132,16 @@ function LoginPageInner() {
     setFormError(null);
     const e164 = normalizeIndianPhoneToE164(values.mobile || otpPhone);
     if (!e164) {
-      setFormError("Enter a valid mobile number.");
+      setFormError(t("shared.login.invalidMobileShort"));
       return;
     }
     setSubmitting(true);
     try {
       const signedUser = await verifyOtp(e164, values.otp.trim());
-      toast.success(`Signed in as ${signedUser.name}`);
+      toast.success(t("shared.login.signedInAs", { name: signedUser.name }));
       router.replace(signedUser.role === "MEMBER" ? "/member/dashboard" : "/admin/dashboard");
     } catch (err) {
-      const msg = getErrorMessage(err, "Invalid or expired OTP.");
+      const msg = getErrorMessage(err, t("shared.login.otpInvalid"));
       setFormError(msg);
       toast.error(msg);
     } finally {
@@ -160,15 +160,13 @@ function LoginPageInner() {
               </div>
               <h1 className="text-xl font-bold text-[var(--text-primary)]">{t("public.signIn")}</h1>
               <p className="text-xs text-[var(--text-secondary)]">
-                {locale === "ta"
-                  ? "பதிவு செய்யப்பட்ட கைபேசி எண் மூலம் உள்நுழையவும்"
-                  : "Sign in with your authorized Sri Ramajeyam account"}
+                {t("shared.login.subtitle")}
               </p>
             </div>
 
             {expiredParam && (
               <div className="rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
-                Your session expired or was signed out. Please authenticate again.
+                {t("shared.login.sessionExpired")}
               </div>
             )}
 
@@ -196,7 +194,7 @@ function LoginPageInner() {
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
                 )}
               >
-                {locale === "ta" ? "கடவுச்சொல் உள்நுழைவு" : "Password Login"}
+                {t("shared.login.passwordLogin")}
               </button>
               <button
                 type="button"
@@ -211,7 +209,7 @@ function LoginPageInner() {
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
                 )}
               >
-                {locale === "ta" ? "உறுப்பினர் OTP" : "Member OTP"}
+                {t("shared.login.memberOtp")}
               </button>
             </div>
 
@@ -219,7 +217,7 @@ function LoginPageInner() {
               <form onSubmit={adminForm.handleSubmit(onAdminSubmit)} className="space-y-4">
                 <div>
                   <Label htmlFor="mobile" required>
-                    {locale === "ta" ? "கைபேசி எண்" : "Mobile Number"}
+                    {t("shared.login.mobileNumber")}
                   </Label>
                   <div className="relative">
                     <Phone className="h-4 w-4 text-[var(--text-secondary)] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -241,7 +239,7 @@ function LoginPageInner() {
 
                 <div>
                   <Label htmlFor="password" required>
-                    {locale === "ta" ? "கடவுச்சொல்" : "Password"}
+                    {t("shared.login.password")}
                   </Label>
                   <div className="relative">
                     <Input
@@ -254,7 +252,7 @@ function LoginPageInner() {
                     <button
                       type="button"
                       onClick={() => setShowPassword((prev) => !prev)}
-                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      aria-label={showPassword ? t("shared.login.hidePassword") : t("shared.login.showPassword")}
                       className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                     >
                       {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -275,7 +273,7 @@ function LoginPageInner() {
               <form onSubmit={otpReqForm.handleSubmit(onRequestOtpSubmit)} className="space-y-4">
                 <div>
                   <Label htmlFor="otp-mobile" required>
-                    {locale === "ta" ? "உறுப்பினர் கைபேசி எண்" : "Registered Member Mobile"}
+                    {t("shared.login.registeredMobile")}
                   </Label>
                   <div className="relative">
                     <Phone className="h-4 w-4 text-[var(--text-secondary)] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -299,20 +297,20 @@ function LoginPageInner() {
                   <div className="rounded-xl border border-amber-200 bg-amber-50/70 dark:bg-amber-950/30 dark:border-amber-900 p-3 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2">
                     <Info className="h-4 w-4 shrink-0 mt-0.5" />
                     <span>
-                      Development OTP Mode: WhatsApp delivery is disabled. OTP codes are issued via the backend mock OTP provider for authorized members with login access enabled.
+                      {t("shared.login.devOtpNotice")}
                     </span>
                   </div>
                 )}
 
                 <Button type="submit" className="w-full" size="lg" disabled={submitting}>
-                  {submitting ? t("common.loading") : "Request 6-Digit OTP"}
+                  {submitting ? t("common.loading") : t("shared.login.requestOtp")}
                 </Button>
               </form>
             ) : (
               <form onSubmit={otpVerifyForm.handleSubmit(onVerifyOtpSubmit)} className="space-y-4">
                 <div className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-canvas)] p-3 text-xs flex items-center justify-between">
                   <span>
-                    Mobile: <strong className="font-mono">{otpPhone}</strong>
+                    {t("shared.login.mobileLabel")} <strong className="font-mono">{otpPhone}</strong>
                   </span>
                   <button
                     type="button"
@@ -322,13 +320,13 @@ function LoginPageInner() {
                     }}
                     className="text-[#166534] font-medium hover:underline cursor-pointer"
                   >
-                    Change number
+                    {t("shared.login.changeNumber")}
                   </button>
                 </div>
 
                 <div>
                   <Label htmlFor="otp-code" required>
-                    6-Digit OTP
+                    {t("shared.login.otpLabel")}
                   </Label>
                   <div className="relative">
                     <KeyRound className="h-4 w-4 text-[var(--text-secondary)] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -350,18 +348,18 @@ function LoginPageInner() {
                 </div>
 
                 <Button type="submit" className="w-full" size="lg" disabled={submitting}>
-                  {submitting ? t("common.loading") : "Verify OTP & Sign In"}
+                  {submitting ? t("common.loading") : t("shared.login.verifyOtp")}
                 </Button>
 
                 <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
-                  <span>Check backend dev console logs for OTP</span>
+                  <span>{t("shared.login.checkConsole")}</span>
                   <button
                     type="button"
                     disabled={resendCooldown > 0 || submitting}
                     onClick={() => void onRequestOtpSubmit({ mobile: otpPhone })}
                     className="font-medium text-[#166534] disabled:opacity-50 hover:underline cursor-pointer"
                   >
-                    {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : "Resend OTP"}
+                    {resendCooldown > 0 ? t("shared.login.resendIn", { seconds: resendCooldown }) : t("shared.login.resendOtp")}
                   </button>
                 </div>
               </form>
@@ -370,7 +368,7 @@ function LoginPageInner() {
             <div className="flex items-start gap-2 text-[11px] text-[var(--text-secondary)] border-t border-[var(--border-soft)] pt-3">
               <ShieldCheck className="h-4 w-4 text-[#166534] shrink-0 mt-0.5" />
               <span>
-                Invitation-only access. Sessions use short-lived memory tokens and HttpOnly refresh cookies. Public registration and live WhatsApp delivery are disabled.
+                {t("shared.login.securityNote")}
               </span>
             </div>
           </CardContent>
@@ -380,15 +378,18 @@ function LoginPageInner() {
   );
 }
 
+function LoginFallback() {
+  const { t } = useAppPreferences();
+  return (
+    <div className="min-h-screen flex items-center justify-center text-xs text-[var(--text-secondary)]">
+      {t("shared.login.loadingPortal")}
+    </div>
+  );
+}
+
 export default function LoginPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen flex items-center justify-center text-xs text-[var(--text-secondary)]">
-          Loading sign-in portal...
-        </div>
-      }
-    >
+    <Suspense fallback={<LoginFallback />}>
       <LoginPageInner />
     </Suspense>
   );

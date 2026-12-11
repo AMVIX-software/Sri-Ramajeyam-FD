@@ -99,6 +99,7 @@ const statusConfig: Record<
   TRANSFERRED_TO_MATURITY: { tone: "info", Icon: Sparkles },
   EARLY_EXITED: { tone: "neutral", Icon: Archive },
   ARCHIVED: { tone: "neutral", Icon: Archive },
+  PUBLISHED: { tone: "success", Icon: CheckCircle2 },
   INACTIVE: { tone: "neutral", Icon: Ban },
   SUSPENDED: { tone: "danger", Icon: AlertCircle },
 

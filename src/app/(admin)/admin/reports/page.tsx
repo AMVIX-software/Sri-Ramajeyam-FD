@@ -23,37 +23,37 @@ import type {
   ReportGroupTypeFilter,
 } from "@/types/backend";
 
-const REPORT_CATALOG: Array<{ endpoint: string; exportKey: string; label: string }> = [
-  { endpoint: "regular-chit/groups", exportKey: "regular-chit-groups", label: "Regular Chit — Groups" },
-  { endpoint: "regular-chit/collections", exportKey: "regular-chit-collections", label: "Regular Chit — Monthly Collections" },
-  { endpoint: "regular-chit/outstanding", exportKey: "regular-chit-outstanding", label: "Regular Chit — Outstanding Dues" },
-  { endpoint: "regular-chit/payouts", exportKey: "regular-chit-payouts", label: "Regular Chit — Payouts" },
-  { endpoint: "regular-chit/maturity", exportKey: "regular-chit-maturity", label: "Regular Chit — Maturity" },
-  { endpoint: "fund-chit/groups", exportKey: "fund-chit-groups", label: "Fund Chit — Groups" },
-  { endpoint: "fund-chit/terms", exportKey: "fund-chit-terms", label: "Fund Chit — Terms" },
-  { endpoint: "fund-chit/collections", exportKey: "fund-chit-collections", label: "Fund Chit — Cycle Collections" },
-  { endpoint: "fund-chit/outstanding-savings", exportKey: "fund-chit-outstanding-savings", label: "Fund Chit — Outstanding Savings" },
-  { endpoint: "fund-chit/fund-distributions", exportKey: "fund-chit-fund-distributions", label: "Fund Chit — Fund Distributions" },
-  { endpoint: "fund-chit/fund-interest", exportKey: "fund-chit-fund-interest", label: "Fund Chit — Fund Interest" },
-  { endpoint: "fund-chit/principal-repayments", exportKey: "fund-chit-principal-repayments", label: "Fund Chit — Principal Repayments" },
-  { endpoint: "fund-chit/penalties", exportKey: "fund-chit-penalties", label: "Fund Chit — Penalties" },
-  { endpoint: "fund-chit/member-benefits", exportKey: "fund-chit-member-benefits", label: "Fund Chit — Member Benefits" },
-  { endpoint: "fund-chit/maturity", exportKey: "fund-chit-maturity", label: "Fund Chit — Maturity" },
-  { endpoint: "fund-chit/early-exits", exportKey: "fund-chit-early-exits", label: "Fund Chit — Early Exits" },
-  { endpoint: "fund-chit/renewals", exportKey: "fund-chit-renewals", label: "Fund Chit — Renewals" },
-  { endpoint: "borrowings", exportKey: "borrowings", label: "Borrowings — Summary" },
-  { endpoint: "borrowings/monthly", exportKey: "borrowings-monthly", label: "Borrowings — Monthly Schedule" },
-  { endpoint: "borrowings/interest", exportKey: "borrowings-interest", label: "Borrowings — Interest" },
-  { endpoint: "borrowings/principal-repayments", exportKey: "borrowings-principal-repayments", label: "Borrowings — Principal Repayments" },
-  { endpoint: "inter-group-funding", exportKey: "inter-group-funding", label: "Inter-Group Funding" },
-  { endpoint: "financial/cash-book", exportKey: "cash-book", label: "Financial — Cash Book" },
-  { endpoint: "financial/cash-flow", exportKey: "cash-flow", label: "Financial — Cash Flow" },
-  { endpoint: "financial/profit-loss", exportKey: "profit-loss", label: "Financial — Profit & Loss (Management)" },
-  { endpoint: "financial/financial-position", exportKey: "financial-position", label: "Financial — Financial Position (Provisional)" },
-  { endpoint: "financial/outstanding-dues", exportKey: "outstanding-dues", label: "Financial — Outstanding Dues & Aging" },
-  { endpoint: "financial/trial-balance", exportKey: "trial-balance", label: "Financial — Trial Balance" },
-  { endpoint: "financial/ledger", exportKey: "ledger", label: "Financial — General Ledger" },
-  { endpoint: "financial/consolidated", exportKey: "consolidated", label: "Financial — Consolidated Summary" },
+const REPORT_CATALOG: Array<{ endpoint: string; exportKey: string }> = [
+  { endpoint: "regular-chit/groups", exportKey: "regular-chit-groups" },
+  { endpoint: "regular-chit/collections", exportKey: "regular-chit-collections" },
+  { endpoint: "regular-chit/outstanding", exportKey: "regular-chit-outstanding" },
+  { endpoint: "regular-chit/payouts", exportKey: "regular-chit-payouts" },
+  { endpoint: "regular-chit/maturity", exportKey: "regular-chit-maturity" },
+  { endpoint: "fund-chit/groups", exportKey: "fund-chit-groups" },
+  { endpoint: "fund-chit/terms", exportKey: "fund-chit-terms" },
+  { endpoint: "fund-chit/collections", exportKey: "fund-chit-collections" },
+  { endpoint: "fund-chit/outstanding-savings", exportKey: "fund-chit-outstanding-savings" },
+  { endpoint: "fund-chit/fund-distributions", exportKey: "fund-chit-fund-distributions" },
+  { endpoint: "fund-chit/fund-interest", exportKey: "fund-chit-fund-interest" },
+  { endpoint: "fund-chit/principal-repayments", exportKey: "fund-chit-principal-repayments" },
+  { endpoint: "fund-chit/penalties", exportKey: "fund-chit-penalties" },
+  { endpoint: "fund-chit/member-benefits", exportKey: "fund-chit-member-benefits" },
+  { endpoint: "fund-chit/maturity", exportKey: "fund-chit-maturity" },
+  { endpoint: "fund-chit/early-exits", exportKey: "fund-chit-early-exits" },
+  { endpoint: "fund-chit/renewals", exportKey: "fund-chit-renewals" },
+  { endpoint: "borrowings", exportKey: "borrowings" },
+  { endpoint: "borrowings/monthly", exportKey: "borrowings-monthly" },
+  { endpoint: "borrowings/interest", exportKey: "borrowings-interest" },
+  { endpoint: "borrowings/principal-repayments", exportKey: "borrowings-principal-repayments" },
+  { endpoint: "inter-group-funding", exportKey: "inter-group-funding" },
+  { endpoint: "financial/cash-book", exportKey: "cash-book" },
+  { endpoint: "financial/cash-flow", exportKey: "cash-flow" },
+  { endpoint: "financial/profit-loss", exportKey: "profit-loss" },
+  { endpoint: "financial/financial-position", exportKey: "financial-position" },
+  { endpoint: "financial/outstanding-dues", exportKey: "outstanding-dues" },
+  { endpoint: "financial/trial-balance", exportKey: "trial-balance" },
+  { endpoint: "financial/ledger", exportKey: "ledger" },
+  { endpoint: "financial/consolidated", exportKey: "consolidated" },
 ];
 
 function AdminReportsInner() {
@@ -146,7 +146,7 @@ function AdminReportsInner() {
             ? await reportsService.exportStatement(stmtScope, format, stmtId, queryParams)
             : await reportsService.exportReport(activeCatalog.exportKey, format, queryParams);
       triggerBlobDownload(file.blob, file.filename);
-      toast.success(`Exported ${file.filename}`);
+      toast.success(t("adminFinance.reports.exported", { filename: file.filename }));
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {
@@ -180,9 +180,9 @@ function AdminReportsInner() {
           <div className="flex flex-wrap gap-2">
             {(
               [
-                { id: "reports", label: "Business & Financial Reports" },
-                { id: "reconciliation", label: "Financial Reconciliation" },
-                { id: "statements", label: "Statements" },
+                { id: "reports", label: t("adminFinance.reports.tabReports") },
+                { id: "reconciliation", label: t("adminFinance.reports.tabReconciliation") },
+                { id: "statements", label: t("adminFinance.reports.tabStatements") },
               ] as const
             ).map((item) => (
               <button
@@ -219,7 +219,7 @@ function AdminReportsInner() {
               disabled={exporting || (tab === "statements" && !stmtId)}
               onClick={() => void handleExport("xlsx")}
             >
-              <Download className="h-4 w-4" /> Excel (.xlsx)
+              <Download className="h-4 w-4" /> {t("adminFinance.reports.excelXlsx")}
             </Button>
             <Button
               size="sm"
@@ -229,7 +229,7 @@ function AdminReportsInner() {
               <Download className="h-4 w-4" /> PDF
             </Button>
             <Button size="sm" variant="outline" onClick={() => window.print()}>
-              <Printer className="h-4 w-4" /> Print
+              <Printer className="h-4 w-4" /> {t("common.print")}
             </Button>
           </div>
         </div>
@@ -248,7 +248,7 @@ function AdminReportsInner() {
                 >
                   {REPORT_CATALOG.map((item) => (
                     <option key={item.exportKey} value={item.exportKey}>
-                      {item.label}
+                      {t(`adminFinance.reports.catalog.${item.exportKey}`)}
                     </option>
                   ))}
                 </Select>
@@ -256,7 +256,7 @@ function AdminReportsInner() {
             )}
 
             <Select value={groupId} onChange={(e) => setGroupId(e.target.value)}>
-              <option value="ALL">All Groups</option>
+              <option value="ALL">{t("adminFinance.reports.allGroups")}</option>
               {(groupsQuery.data?.data ?? []).map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.groupCode} — {g.name}
@@ -268,27 +268,37 @@ function AdminReportsInner() {
               value={datePreset}
               onChange={(e) => setDatePreset(e.target.value as DateRangePreset)}
             >
-              <option value="ALL_TIME">All Time</option>
-              <option value="TODAY">Today</option>
-              <option value="CURRENT_CALENDAR_MONTH">Current Month</option>
-              <option value="PREVIOUS_CALENDAR_MONTH">Previous Month</option>
-              <option value="CURRENT_FINANCIAL_YEAR">Current Indian FY</option>
-              <option value="PREVIOUS_FINANCIAL_YEAR">Previous Indian FY</option>
-              <option value="CUSTOM">Custom Range</option>
+              <option value="ALL_TIME">{t("adminFinance.reports.presets.ALL_TIME")}</option>
+              <option value="TODAY">{t("adminFinance.reports.presets.TODAY")}</option>
+              <option value="CURRENT_CALENDAR_MONTH">{t("adminFinance.reports.presets.CURRENT_CALENDAR_MONTH")}</option>
+              <option value="PREVIOUS_CALENDAR_MONTH">{t("adminFinance.reports.presets.PREVIOUS_CALENDAR_MONTH")}</option>
+              <option value="CURRENT_FINANCIAL_YEAR">{t("adminFinance.reports.presets.CURRENT_FINANCIAL_YEAR")}</option>
+              <option value="PREVIOUS_FINANCIAL_YEAR">{t("adminFinance.reports.presets.PREVIOUS_FINANCIAL_YEAR")}</option>
+              <option value="CUSTOM">{t("adminFinance.reports.presets.CUSTOM")}</option>
             </Select>
 
             <Input
               type="date"
               value={asOfDate}
               onChange={(e) => setAsOfDate(e.target.value)}
-              title="Historical As-Of Cutoff Date (IST)"
-              aria-label="As-Of Date"
+              title={t("adminFinance.reports.asOfTitle")}
+              aria-label={t("adminFinance.reports.asOfLabel")}
             />
           </CardContent>
           {datePreset === "CUSTOM" && (
             <CardContent className="pt-0 grid gap-3 sm:grid-cols-2">
-              <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
-              <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+              <Input
+                type="date"
+                value={fromDate}
+                onChange={(e) => setFromDate(e.target.value)}
+                aria-label={t("adminFinance.reports.fromDate")}
+              />
+              <Input
+                type="date"
+                value={toDate}
+                onChange={(e) => setToDate(e.target.value)}
+                aria-label={t("adminFinance.reports.toDate")}
+              />
             </CardContent>
           )}
         </Card>
@@ -304,10 +314,10 @@ function AdminReportsInner() {
               <div className="space-y-4">
                 <div className="rounded-xl border border-[var(--border-soft)] bg-[var(--surface)] px-4 py-2.5 text-xs text-[var(--text-secondary)] flex flex-wrap justify-between gap-2">
                   <span>
-                    Report: <strong>{envelope.reportType}</strong> • As-Of:{" "}
+                    {t("adminFinance.reports.reportLabel")}: <strong>{envelope.reportType}</strong> • {t("adminFinance.reports.asOf")}:{" "}
                     <strong>{envelope.asOfDate}</strong> ({envelope.timezone})
                   </span>
-                  <span>Generated: {formatDateTimeIST(envelope.generatedAt)}</span>
+                  <span>{t("adminFinance.reports.generated", { date: formatDateTimeIST(envelope.generatedAt) })}</span>
                 </div>
 
                 {envelope.warnings && envelope.warnings.length > 0 && (
@@ -339,12 +349,17 @@ function AdminReportsInner() {
 
                 <Card>
                   <CardHeader>
-                    <CardTitle>{activeCatalog.label} ({rows.length} rows)</CardTitle>
+                    <CardTitle>
+                      {t("adminFinance.reports.reportTitle", {
+                        name: t(`adminFinance.reports.catalog.${activeCatalog.exportKey}`),
+                        count: String(rows.length),
+                      })}
+                    </CardTitle>
                   </CardHeader>
                   <CardContent className="p-0 overflow-x-auto">
                     {rows.length === 0 ? (
                       <div className="p-6 text-xs text-[var(--text-secondary)]">
-                        No detailed rows returned for the selected filters.
+                        {t("adminFinance.reports.noRows")}
                       </div>
                     ) : (
                       <table className="w-full text-left text-xs">
@@ -404,7 +419,7 @@ function AdminReportsInner() {
                     <Card>
                       <CardContent className="py-3">
                         <span className="text-xs text-[var(--text-secondary)] block">
-                          Reconciliation Health
+                          {t("adminFinance.reports.reconHealth")}
                         </span>
                         <StatusBadge
                           status={reconSummaryQuery.data.summary.isHealthy ? "HEALTHY" : "CRITICAL"}
@@ -414,18 +429,20 @@ function AdminReportsInner() {
                     <Card>
                       <CardContent className="py-3">
                         <span className="text-xs text-[var(--text-secondary)] block">
-                          Checks Executed
+                          {t("adminFinance.reports.checksExecuted")}
                         </span>
                         <strong className="text-lg">
-                          {reconSummaryQuery.data.summary.passedChecks} /{" "}
-                          {reconSummaryQuery.data.summary.totalChecks} passed
+                          {t("adminFinance.reports.checksPassed", {
+                            passed: String(reconSummaryQuery.data.summary.passedChecks),
+                            total: String(reconSummaryQuery.data.summary.totalChecks),
+                          })}
                         </strong>
                       </CardContent>
                     </Card>
                     <Card>
                       <CardContent className="py-3">
                         <span className="text-xs text-[var(--text-secondary)] block">
-                          Discrepancies
+                          {t("adminFinance.reports.discrepancies")}
                         </span>
                         <strong className="text-lg text-[#DC2626]">
                           {reconSummaryQuery.data.summary.discrepancyCount}
@@ -435,7 +452,7 @@ function AdminReportsInner() {
                     <Card>
                       <CardContent className="py-3">
                         <span className="text-xs text-[var(--text-secondary)] block">
-                          Cutoff Date
+                          {t("adminFinance.reports.cutoffDate")}
                         </span>
                         <strong className="text-sm">{reconSummaryQuery.data.summary.cutoffDate}</strong>
                       </CardContent>
@@ -447,13 +464,13 @@ function AdminReportsInner() {
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
                       <ShieldCheck className="h-4 w-4 text-[#166534]" />
-                      <span>Read-Only Reconciliation Findings</span>
+                      <span>{t("adminFinance.reports.findingsTitle")}</span>
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-2.5 text-xs">
                     {(reconDetailsQuery.data?.data ?? []).length === 0 ? (
                       <p className="text-[var(--text-secondary)]">
-                        Zero financial discrepancies detected across payments, allocations, ledger balances, borrowings, and receipts.
+                        {t("adminFinance.reports.noDiscrepancies")}
                       </p>
                     ) : (
                       (reconDetailsQuery.data?.data ?? []).map((f, idx) => (
@@ -469,12 +486,12 @@ function AdminReportsInner() {
                           </div>
                           <p>{f.description}</p>
                           <p className="text-[var(--text-secondary)]">
-                            Expected: {formatPaiseToINR(f.expectedAmountPaise)} • Actual:{" "}
-                            {formatPaiseToINR(f.actualAmountPaise)} • Diff:{" "}
+                            {t("adminFinance.reports.expected")}: {formatPaiseToINR(f.expectedAmountPaise)} •{" "}
+                            {t("adminFinance.reports.actual")}: {formatPaiseToINR(f.actualAmountPaise)} • {t("adminFinance.reports.diff")}:{" "}
                             <strong>{formatPaiseToINR(f.differencePaise)}</strong>
                           </p>
                           <p className="text-[11px] italic">
-                            Investigation: {f.recommendedInvestigationAction}
+                            {t("adminFinance.reports.investigation")}: {f.recommendedInvestigationAction}
                           </p>
                         </div>
                       ))
@@ -490,7 +507,7 @@ function AdminReportsInner() {
         {tab === "statements" && (
           <Card>
             <CardHeader>
-              <CardTitle>Generate Member or Group Statement</CardTitle>
+              <CardTitle>{t("adminFinance.reports.statementTitle")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
@@ -501,11 +518,13 @@ function AdminReportsInner() {
                     setStmtId("");
                   }}
                 >
-                  <option value="members">Consolidated Member Statement</option>
-                  <option value="groups">Group Financial Statement</option>
+                  <option value="members">{t("adminFinance.reports.stmtMember")}</option>
+                  <option value="groups">{t("adminFinance.reports.stmtGroup")}</option>
                 </Select>
                 <Select value={stmtId} onChange={(e) => setStmtId(e.target.value)}>
-                  <option value="">-- Select {stmtScope === "members" ? "Member" : "Group"} --</option>
+                  <option value="">
+                    {stmtScope === "members" ? t("adminFinance.reports.selectMember") : t("adminFinance.reports.selectGroup")}
+                  </option>
                   {stmtScope === "members"
                     ? (membersQuery.data?.data ?? []).map((m) => (
                         <option key={m.id} value={m.id}>
@@ -538,10 +557,11 @@ function AdminReportsInner() {
 }
 
 export default function AdminReportsPage() {
+  const { t } = useAppPreferences();
   return (
     <Suspense
       fallback={
-        <div className="p-6 text-xs text-[var(--text-secondary)]">Loading reports...</div>
+        <div className="p-6 text-xs text-[var(--text-secondary)]">{t("adminFinance.reports.loading")}</div>
       }
     >
       <AdminReportsInner />

@@ -13,6 +13,7 @@ import { groupsService } from "@/services/groups.service";
 import { membersService } from "@/services/members.service";
 import { getErrorMessage } from "@/services/api-client";
 import { queryKeys } from "@/hooks/queries/query-keys";
+import { useAppPreferences } from "@/i18n/I18nContext";
 import { NormalizedApiError } from "@/types/api";
 import {
   formatDateDDMMYYYY,
@@ -24,6 +25,7 @@ import {
 import type { BackendPaymentMethod } from "@/types/backend";
 
 export default function AdminRecordPaymentPage() {
+  const { t } = useAppPreferences();
   const router = useRouter();
   const queryClient = useQueryClient();
 
@@ -90,15 +92,15 @@ export default function AdminRecordPaymentPage() {
 
   const submitMutation = useMutation({
     mutationFn: () => {
-      if (!groupId || !memberId) throw new Error("Select both a Regular Chit group and member.");
+      if (!groupId || !memberId) throw new Error(t("adminOps.recordPayment.selectBoth"));
       if (computedAllocations.rows.length === 0 || computedAllocations.totalPaise <= 0) {
-        throw new Error("Allocate a positive amount to at least one open obligation.");
+        throw new Error(t("adminOps.recordPayment.allocateAtLeastOne"));
       }
       for (const item of computedAllocations.rows) {
         const obl = openObligations.find((o) => o.id === item.obligationId);
         if (obl && item.allocatedAmountPaise > obl.outstandingAmountPaise) {
           throw new Error(
-            `Allocation for ${obl.obligationCode} exceeds outstanding ${formatPaiseToINR(obl.outstandingAmountPaise)}.`,
+            t("adminOps.recordPayment.allocationExceeds", { code: obl.obligationCode, amount: formatPaiseToINR(obl.outstandingAmountPaise) }),
           );
         }
       }
@@ -122,7 +124,7 @@ export default function AdminRecordPaymentPage() {
     onSuccess: (res) => {
       setConfirmOpen(false);
       setUncertainTimeout(false);
-      toast.success(`Payment ${res.payment.paymentCode} recorded & Receipt ${res.receipt.receiptNumber} issued.`);
+      toast.success(t("adminOps.recordPayment.recorded", { payment: res.payment.paymentCode, receipt: res.receipt.receiptNumber }));
       void queryClient.invalidateQueries({ queryKey: queryKeys.payments.all });
       void queryClient.invalidateQueries({ queryKey: queryKeys.collections.all });
       void queryClient.invalidateQueries({ queryKey: queryKeys.obligations.all });
@@ -146,11 +148,11 @@ export default function AdminRecordPaymentPage() {
 
   return (
     <AdminShell
-      title="Record Multi-Obligation Payment"
+      title={t("adminOps.recordPayment.title")}
       breadcrumbs={[
-        { label: "Dashboard", href: "/admin/dashboard" },
-        { label: "Payments", href: "/admin/payments" },
-        { label: "Record Payment" },
+        { label: t("nav.dashboard"), href: "/admin/dashboard" },
+        { label: t("adminOps.recordPayment.breadcrumbPayments"), href: "/admin/payments" },
+        { label: t("adminOps.recordPayment.breadcrumb") },
       ]}
     >
       <div className="max-w-3xl space-y-5">
@@ -158,11 +160,9 @@ export default function AdminRecordPaymentPage() {
           <div className="rounded-xl border border-red-300 bg-red-50 p-4 text-xs text-red-900 flex items-start gap-3">
             <AlertTriangle className="h-5 w-5 text-[#DC2626] shrink-0" />
             <div className="space-y-1">
-              <p className="font-bold">Uncertain Network / Timeout Response</p>
+              <p className="font-bold">{t("adminOps.recordPayment.uncertainTitle")}</p>
               <p>
-                Do NOT submit a new transaction with a fresh key until checking{" "}
-                <strong>Payment History</strong>. Your current idempotency key (
-                <code>{idempotencyKey}</code>) is preserved if you safely retry the identical request.
+                {t("adminOps.recordPayment.uncertainBody", { key: idempotencyKey })}
               </p>
             </div>
           </div>
@@ -170,12 +170,12 @@ export default function AdminRecordPaymentPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>1. Select Group & Member</CardTitle>
+            <CardTitle>{t("adminOps.recordPayment.step1")}</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <div>
               <Label htmlFor="rec-group" required>
-                Regular Chit Group
+                {t("adminOps.recordPayment.groupLabel")}
               </Label>
               <Select
                 id="rec-group"
@@ -186,7 +186,7 @@ export default function AdminRecordPaymentPage() {
                   setIdempotencyKey(generateIdempotencyKey("pay"));
                 }}
               >
-                <option value="">-- Select group --</option>
+                <option value="">{t("adminOps.recordPayment.selectGroup")}</option>
                 {(groupsQuery.data?.data ?? []).map((g) => (
                   <option key={g.id} value={g.id}>
                     {g.groupCode} — {g.name}
@@ -196,7 +196,7 @@ export default function AdminRecordPaymentPage() {
             </div>
             <div>
               <Label htmlFor="rec-member" required>
-                Member
+                {t("common.member")}
               </Label>
               <Select
                 id="rec-member"
@@ -207,7 +207,7 @@ export default function AdminRecordPaymentPage() {
                   setIdempotencyKey(generateIdempotencyKey("pay"));
                 }}
               >
-                <option value="">-- Select member --</option>
+                <option value="">{t("adminOps.recordPayment.selectMember")}</option>
                 {(membersQuery.data?.data ?? []).map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name} ({m.memberCode})
@@ -221,7 +221,7 @@ export default function AdminRecordPaymentPage() {
         {groupId && memberId && (
           <Card>
             <CardHeader>
-              <CardTitle>2. Allocate Against Open Installment Obligations</CardTitle>
+              <CardTitle>{t("adminOps.recordPayment.step2")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               {obligationsQuery.isLoading ? (
@@ -233,7 +233,7 @@ export default function AdminRecordPaymentPage() {
                 />
               ) : openObligations.length === 0 ? (
                 <p className="text-xs text-[var(--text-secondary)]">
-                  No unpaid Regular Chit obligations found for this member in the selected group.
+                  {t("adminOps.recordPayment.noObligations")}
                 </p>
               ) : (
                 <div className="space-y-2">
@@ -247,7 +247,7 @@ export default function AdminRecordPaymentPage() {
                           {obl.obligationCode} • M{obl.monthNumber} ({obl.obligationMonth})
                         </p>
                         <p className="text-[var(--text-secondary)]">
-                          Due {formatDateDDMMYYYY(obl.dueDate)} • Outstanding:{" "}
+                          {t("adminOps.recordPayment.dueOn", { date: formatDateDDMMYYYY(obl.dueDate) })} • {t("financial.outstandingAmount")}:{" "}
                           <strong className="text-[#DC2626]">
                             {formatPaiseToINR(obl.outstandingAmountPaise)}
                           </strong>
@@ -275,7 +275,7 @@ export default function AdminRecordPaymentPage() {
                             }))
                           }
                         >
-                          Full Due
+                          {t("adminOps.recordPayment.fullDue")}
                         </Button>
                       </div>
                     </div>
@@ -288,27 +288,27 @@ export default function AdminRecordPaymentPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>3. External Payment Details</CardTitle>
+            <CardTitle>{t("adminOps.recordPayment.step3")}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-3">
               <div>
                 <Label htmlFor="rec-method" required>
-                  Payment Method
+                  {t("adminOps.recordPayment.paymentMethod")}
                 </Label>
                 <Select
                   id="rec-method"
                   value={paymentMethod}
                   onChange={(e) => setPaymentMethod(e.target.value as BackendPaymentMethod)}
                 >
-                  <option value="CASH">Cash</option>
-                  <option value="UPI">UPI</option>
-                  <option value="BANK_TRANSFER">Bank Transfer</option>
+                  <option value="CASH">{t("methods.CASH")}</option>
+                  <option value="UPI">{t("methods.UPI")}</option>
+                  <option value="BANK_TRANSFER">{t("methods.BANK_TRANSFER")}</option>
                 </Select>
               </div>
               <div>
                 <Label htmlFor="rec-date" required>
-                  Payment Date
+                  {t("adminOps.recordPayment.paymentDate")}
                 </Label>
                 <Input
                   id="rec-date"
@@ -318,10 +318,10 @@ export default function AdminRecordPaymentPage() {
                 />
               </div>
               <div>
-                <Label htmlFor="rec-ref">Reference Number</Label>
+                <Label htmlFor="rec-ref">{t("adminOps.recordPayment.referenceNumber")}</Label>
                 <Input
                   id="rec-ref"
-                  placeholder="UPI / UTR Ref"
+                  placeholder={t("adminOps.recordPayment.refPlaceholder")}
                   value={referenceNumber}
                   onChange={(e) => setReferenceNumber(e.target.value)}
                 />
@@ -329,7 +329,7 @@ export default function AdminRecordPaymentPage() {
             </div>
 
             <div>
-              <Label htmlFor="rec-notes">Notes (Optional)</Label>
+              <Label htmlFor="rec-notes">{t("adminOps.recordPayment.notesOptional")}</Label>
               <Textarea
                 id="rec-notes"
                 value={notes}
@@ -339,7 +339,7 @@ export default function AdminRecordPaymentPage() {
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--border-soft)]">
               <div className="text-xs">
-                Total Allocated Payment:{" "}
+                {t("adminOps.recordPayment.totalAllocated")}:{" "}
                 <strong className="text-base text-[#166534] tabular-nums">
                   {formatPaiseToINR(computedAllocations.totalPaise)}
                 </strong>
@@ -348,7 +348,7 @@ export default function AdminRecordPaymentPage() {
                 disabled={computedAllocations.totalPaise <= 0 || submitMutation.isPending}
                 onClick={() => setConfirmOpen(true)}
               >
-                {submitMutation.isPending ? "Posting..." : "Review & Confirm Payment"}
+                {submitMutation.isPending ? t("adminOps.recordPayment.posting") : t("adminOps.recordPayment.reviewConfirm")}
               </Button>
             </div>
           </CardContent>
@@ -359,17 +359,17 @@ export default function AdminRecordPaymentPage() {
         open={confirmOpen}
         onClose={() => setConfirmOpen(false)}
         onConfirm={() => submitMutation.mutate()}
-        title="Confirm Multi-Obligation Payment"
-        description="Confirm that cleared funds have already been received externally."
+        title={t("adminOps.recordPayment.confirmTitle")}
+        description={t("adminOps.recordPayment.confirmDescription")}
         details={[
-          { label: "Member", value: selectedMember ? `${selectedMember.name} (${selectedMember.memberCode})` : memberId },
-          { label: "Group", value: selectedGroup ? `${selectedGroup.groupCode} — ${selectedGroup.name}` : groupId },
-          { label: "Obligations Covered", value: computedAllocations.rows.map((r) => r.code).join(", ") },
-          { label: "Total Amount", value: formatPaiseToINR(computedAllocations.totalPaise) },
-          { label: "Method / Date", value: `${paymentMethod} on ${formatDateDDMMYYYY(paymentDate)}` },
-          { label: "Idempotency Key", value: idempotencyKey },
+          { label: t("common.member"), value: selectedMember ? `${selectedMember.name} (${selectedMember.memberCode})` : memberId },
+          { label: t("common.group"), value: selectedGroup ? `${selectedGroup.groupCode} — ${selectedGroup.name}` : groupId },
+          { label: t("adminOps.recordPayment.obligationsCovered"), value: computedAllocations.rows.map((r) => r.code).join(", ") },
+          { label: t("adminOps.recordPayment.totalAmount"), value: formatPaiseToINR(computedAllocations.totalPaise) },
+          { label: t("adminOps.recordPayment.methodDate"), value: t("adminOps.collections.methodOnDate", { method: t(`methods.${paymentMethod}`), date: formatDateDDMMYYYY(paymentDate) }) },
+          { label: t("adminOps.collections.idempotencyKey"), value: idempotencyKey },
         ]}
-        confirmLabel="Post Verified Payment"
+        confirmLabel={t("adminOps.recordPayment.postVerified")}
         loading={submitMutation.isPending}
       />
     </AdminShell>

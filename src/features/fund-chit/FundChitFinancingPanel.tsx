@@ -20,6 +20,7 @@ import {
 import { fundChitService } from "@/services/fund-chit.service";
 import { getErrorMessage } from "@/services/api-client";
 import { queryKeys } from "@/hooks/queries/query-keys";
+import { useAppPreferences } from "@/i18n/I18nContext";
 import {
   formatBpsToPercent,
   formatDateDDMMYYYY,
@@ -35,7 +36,9 @@ import type {
 } from "@/types/backend";
 
 export function FundChitFinancingPanel({ termId }: { termId: string }) {
+  const { t, hasKey } = useAppPreferences();
   const queryClient = useQueryClient();
+  const statusLabel = (s: string) => (hasKey(`status.${s}`) ? t(`status.${s}`) : s);
 
   const [newReqOpen, setNewReqOpen] = useState(false);
   const [reqEnrollmentId, setReqEnrollmentId] = useState("");
@@ -96,7 +99,7 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
   const createReqMut = useMutation({
     mutationFn: () => {
       const paise = rupeesToPaise(reqAmount);
-      if (!reqEnrollmentId || !paise || paise <= 0) throw new Error("Enter valid enrollment & amount");
+      if (!reqEnrollmentId || !paise || paise <= 0) throw new Error(t("fundChitAdmin.financing.errEnrollmentAmount"));
       return fundChitService.createFundRequest({
         enrollmentId: reqEnrollmentId,
         requestedAmountPaise: paise,
@@ -104,7 +107,7 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
       });
     },
     onSuccess: (r) => {
-      toast.success(`Fund request ${r.requestCode} submitted.`);
+      toast.success(t("fundChitAdmin.financing.requestSubmitted", { code: r.requestCode }));
       setNewReqOpen(false);
       invalidate();
     },
@@ -113,9 +116,9 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
 
   const proposeMut = useMutation({
     mutationFn: () => {
-      if (!proposeReq) throw new Error("No request");
+      if (!proposeReq) throw new Error(t("fundChitAdmin.financing.errNoRequest"));
       const paise = rupeesToPaise(propAmount);
-      if (!paise || paise <= 0) throw new Error("Invalid proposed amount");
+      if (!paise || paise <= 0) throw new Error(t("fundChitAdmin.financing.errInvalidProposed"));
       return fundChitService.proposeFundTerms(proposeReq.id, {
         proposedAmountPaise: paise,
         proposedInterestType: propType,
@@ -125,7 +128,7 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
       });
     },
     onSuccess: () => {
-      toast.success("Negotiated terms proposed (requires member acceptance before approval).");
+      toast.success(t("fundChitAdmin.financing.termsProposed"));
       setProposeReq(null);
       invalidate();
     },
@@ -136,7 +139,7 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
     mutationFn: (id: string) =>
       fundChitService.approveFundRequest(id, "Admin verified eligibility & approved"),
     onSuccess: () => {
-      toast.success("Fund request approved and agreement issued. Distribute cash to begin principal & interest.");
+      toast.success(t("fundChitAdmin.financing.requestApproved"));
       invalidate();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -144,9 +147,9 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
 
   const distMut = useMutation({
     mutationFn: () => {
-      if (!distTarget) throw new Error("No agreement");
+      if (!distTarget) throw new Error(t("fundChitAdmin.financing.errNoAgreement"));
       const paise = rupeesToPaise(distAmt);
-      if (!paise || paise <= 0) throw new Error("Invalid distribution amount");
+      if (!paise || paise <= 0) throw new Error(t("fundChitAdmin.financing.errInvalidDistribution"));
       return fundChitService.recordDistribution(
         distTarget.id,
         {
@@ -158,7 +161,7 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
       );
     },
     onSuccess: (res) => {
-      toast.success(`Fund distribution ${res.distributionCode} posted.`);
+      toast.success(t("fundChitAdmin.financing.distributionPosted", { code: res.distributionCode }));
       setDistTarget(null);
       setDistKey("");
       invalidate();
@@ -169,7 +172,7 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
   const genIntMut = useMutation({
     mutationFn: () => fundChitService.generateFundInterest({ termId }),
     onSuccess: () => {
-      toast.success("Fund interest obligations checked/generated for active distributed agreements.");
+      toast.success(t("fundChitAdmin.financing.interestGenerated"));
       invalidate();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -177,9 +180,9 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
 
   const repMut = useMutation({
     mutationFn: () => {
-      if (!repTarget) throw new Error("No agreement");
+      if (!repTarget) throw new Error(t("fundChitAdmin.financing.errNoAgreement"));
       const paise = rupeesToPaise(repAmt);
-      if (!paise || paise <= 0) throw new Error("Invalid repayment amount");
+      if (!paise || paise <= 0) throw new Error(t("fundChitAdmin.financing.errInvalidRepayment"));
       return fundChitService.recordPrincipalRepayment(
         {
           enrollmentId: repTarget.enrollmentId,
@@ -193,7 +196,7 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
       );
     },
     onSuccess: (res) => {
-      toast.success(`Principal repayment ${res.repaymentCode} posted.`);
+      toast.success(t("fundChitAdmin.financing.repaymentPosted", { code: res.repaymentCode }));
       setRepTarget(null);
       setRepKey("");
       invalidate();
@@ -203,9 +206,9 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
 
   const payIntMut = useMutation({
     mutationFn: () => {
-      if (!intPayTarget) throw new Error("No agreement");
+      if (!intPayTarget) throw new Error(t("fundChitAdmin.financing.errNoAgreement"));
       const paise = rupeesToPaise(intPayAmt);
-      if (!paise || paise <= 0) throw new Error("Invalid payment amount");
+      if (!paise || paise <= 0) throw new Error(t("fundChitAdmin.financing.errInvalidPayment"));
       return fundChitService.recordFundInterestPayment(
         {
           fundAgreementId: intPayTarget.id,
@@ -218,7 +221,7 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
       );
     },
     onSuccess: () => {
-      toast.success("Fund interest payment recorded.");
+      toast.success(t("fundChitAdmin.financing.interestPaymentRecorded"));
       setIntPayTarget(null);
       setIntPayKey("");
       invalidate();
@@ -230,7 +233,7 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
     return (
       <Card>
         <CardContent className="text-xs text-[var(--text-secondary)]">
-          Select a Fund Chit Term first.
+          {t("fundChitAdmin.financing.selectTermFirst")}
         </CardContent>
       </Card>
     );
@@ -244,17 +247,17 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
     <div className="space-y-5">
       <div className="flex flex-wrap gap-2">
         <Button size="sm" onClick={() => setNewReqOpen(true)}>
-          <Plus className="h-4 w-4" /> Submit Member Fund Request
+          <Plus className="h-4 w-4" /> {t("fundChitAdmin.financing.submitRequest")}
         </Button>
         <Button size="sm" variant="outline" disabled={genIntMut.isPending} onClick={() => genIntMut.mutate()}>
-          Generate Next-Cycle Fund Interest
+          {t("fundChitAdmin.financing.generateInterest")}
         </Button>
       </div>
 
       {/* Fund Requests */}
       <Card>
         <CardHeader>
-          <CardTitle>Fund Requests & Negotiated Terms ({requests.length})</CardTitle>
+          <CardTitle>{t("fundChitAdmin.financing.requestsTitle", { count: requests.length })}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           {requestsQuery.isLoading ? (
@@ -262,7 +265,7 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
           ) : requestsQuery.isError ? (
             <ErrorState error={requestsQuery.error} />
           ) : requests.length === 0 ? (
-            <p className="text-xs text-[var(--text-secondary)]">No fund requests for this term.</p>
+            <p className="text-xs text-[var(--text-secondary)]">{t("fundChitAdmin.financing.noRequests")}</p>
           ) : (
             requests.map((r) => (
               <div
@@ -275,15 +278,15 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
                     <StatusBadge status={r.status} />
                   </div>
                   <p className="text-[var(--text-secondary)] mt-1">
-                    Requested: <strong>{formatPaiseToINR(r.requestedAmountPaise)}</strong>
+                    {t("fundChitAdmin.financing.requestedLabel")} <strong>{formatPaiseToINR(r.requestedAmountPaise)}</strong>
                     {r.proposedAmountPaise && (
                       <>
                         {" "}
-                        • Proposed: <strong>{formatPaiseToINR(r.proposedAmountPaise)}</strong> (
+                        • {t("fundChitAdmin.financing.proposedLabel")} <strong>{formatPaiseToINR(r.proposedAmountPaise)}</strong> (
                         {r.proposedInterestType === "PERCENTAGE"
                           ? formatBpsToPercent(r.proposedInterestRateBps)
                           : formatPaiseToINR(r.proposedFixedInterestPaise)}
-                        , Acceptance: {r.memberAcceptanceStatus})
+                        , {t("fundChitAdmin.financing.acceptanceLabel")} {statusLabel(r.memberAcceptanceStatus)})
                       </>
                     )}
                   </p>
@@ -298,12 +301,12 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
                         setPropAmount(String(r.requestedAmountPaise / 100));
                       }}
                     >
-                      Propose Terms
+                      {t("fundChitAdmin.financing.proposeTerms")}
                     </Button>
                   )}
                   {r.status === "ACCEPTED" && (
                     <Button size="sm" onClick={() => approveReqMut.mutate(r.id)}>
-                      Approve Agreement
+                      {t("fundChitAdmin.financing.approveAgreement")}
                     </Button>
                   )}
                 </div>
@@ -316,13 +319,13 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
       {/* Fund Agreements */}
       <Card>
         <CardHeader>
-          <CardTitle>Fund Agreements, Distributions & Repayments ({agreements.length})</CardTitle>
+          <CardTitle>{t("fundChitAdmin.financing.agreementsTitle", { count: agreements.length })}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           {agreementsQuery.isLoading ? (
             <LoadingState rows={3} />
           ) : agreements.length === 0 ? (
-            <p className="text-xs text-[var(--text-secondary)]">No fund agreements yet.</p>
+            <p className="text-xs text-[var(--text-secondary)]">{t("fundChitAdmin.financing.noAgreements")}</p>
           ) : (
             agreements.map((ag) => (
               <div
@@ -338,27 +341,29 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
                   </div>
                   <span className="text-[var(--text-secondary)]">
                     {ag.interestType === "PERCENTAGE"
-                      ? `${formatBpsToPercent(ag.interestRateBps)} / cycle`
-                      : `${formatPaiseToINR(ag.originalFixedInterestPaise)} proportional`}
+                      ? t("fundChitAdmin.financing.ratePerCycle", { rate: formatBpsToPercent(ag.interestRateBps) })
+                        : t("fundChitAdmin.financing.fixedProportional", {
+                          amount: formatPaiseToINR(ag.originalFixedInterestPaise),
+                        })}
                   </span>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-[var(--bg-canvas)] p-2.5 rounded-lg">
                   <div>
-                    <span className="text-[var(--text-secondary)] block">Approved</span>
+                    <span className="text-[var(--text-secondary)] block">{t("fundChitAdmin.financing.approved")}</span>
                     <strong>{formatPaiseToINR(ag.approvedPrincipalPaise)}</strong>
                   </div>
                   <div>
-                    <span className="text-[var(--text-secondary)] block">Actual Distributed</span>
+                    <span className="text-[var(--text-secondary)] block">{t("fundChitAdmin.financing.actualDistributed")}</span>
                     <strong className="text-[#166534]">
                       {formatPaiseToINR(ag.totalDistributedPrincipalPaise)}
                     </strong>
                   </div>
                   <div>
-                    <span className="text-[var(--text-secondary)] block">Principal Repaid</span>
+                    <span className="text-[var(--text-secondary)] block">{t("fundChitAdmin.financing.principalRepaid")}</span>
                     <strong>{formatPaiseToINR(ag.totalPrincipalRepaidPaise)}</strong>
                   </div>
                   <div>
-                    <span className="text-[var(--text-secondary)] block">Outstanding Principal</span>
+                    <span className="text-[var(--text-secondary)] block">{t("fundChitAdmin.financing.outstandingPrincipal")}</span>
                     <strong className="text-[#DC2626]">
                       {formatPaiseToINR(ag.outstandingPrincipalPaise)}
                     </strong>
@@ -375,7 +380,7 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
                         setDistKey(generateIdempotencyKey("fcdist"));
                       }}
                     >
-                      <DollarSign className="h-3.5 w-3.5" /> Distribute Funds
+                      <DollarSign className="h-3.5 w-3.5" /> {t("fundChitAdmin.financing.distributeFunds")}
                     </Button>
                   )}
                   {ag.outstandingPrincipalPaise > 0 && (
@@ -389,7 +394,7 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
                         setRepKey(generateIdempotencyKey("fcrep"));
                       }}
                     >
-                      Repay Principal
+                      {t("fundChitAdmin.financing.repayPrincipal")}
                     </Button>
                   )}
                   <Button
@@ -402,7 +407,7 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
                       setIntPayKey(generateIdempotencyKey("fcintp"));
                     }}
                   >
-                    Record Interest Payment
+                    {t("fundChitAdmin.financing.recordInterestPayment")}
                   </Button>
                 </div>
               </div>
@@ -415,18 +420,18 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
       {interestDues.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Generated Fund Interest Obligations ({interestDues.length})</CardTitle>
+            <CardTitle>{t("fundChitAdmin.financing.interestDuesTitle", { count: interestDues.length })}</CardTitle>
           </CardHeader>
           <CardContent className="p-0 overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
-                  <th className="px-4 py-2">Code / Cycle</th>
-                  <th className="px-4 py-2">Opening Principal</th>
-                  <th className="px-4 py-2">Rounded Interest</th>
-                  <th className="px-4 py-2">Outstanding</th>
-                  <th className="px-4 py-2">Deadline</th>
-                  <th className="px-4 py-2">Status</th>
+                  <th className="px-4 py-2">{t("fundChitAdmin.financing.colCodeCycle")}</th>
+                  <th className="px-4 py-2">{t("fundChitAdmin.financing.colOpeningPrincipal")}</th>
+                  <th className="px-4 py-2">{t("fundChitAdmin.financing.colRoundedInterest")}</th>
+                  <th className="px-4 py-2">{t("fundChitAdmin.financing.colOutstanding")}</th>
+                  <th className="px-4 py-2">{t("fundChitAdmin.financing.colDeadline")}</th>
+                  <th className="px-4 py-2">{t("common.status")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-soft)]">
@@ -459,7 +464,7 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
       )}
 
       {/* New Request Modal */}
-      <Modal open={newReqOpen} onClose={() => setNewReqOpen(false)} title="Submit Fund Request">
+      <Modal open={newReqOpen} onClose={() => setNewReqOpen(false)} title={t("fundChitAdmin.financing.requestModalTitle")}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -469,7 +474,7 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
         >
           <div>
             <Label htmlFor="fr-enr" required>
-              Fund Chit Enrollment
+              {t("fundChitAdmin.financing.enrollmentLabel")}
             </Label>
             <Select
               id="fr-enr"
@@ -477,17 +482,17 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
               value={reqEnrollmentId}
               onChange={(e) => setReqEnrollmentId(e.target.value)}
             >
-              <option value="">-- Choose enrollment --</option>
+              <option value="">{t("fundChitAdmin.financing.chooseEnrollment")}</option>
               {(enrollmentsQuery.data?.data ?? []).map((e) => (
                 <option key={e.id} value={e.id}>
-                  {e.enrollmentCode} (Savings {formatPaiseToINR(e.savingsAmountPaise)}/cycle)
+                  {e.enrollmentCode} ({t("fundChitAdmin.financing.savingsPerCycle", { amount: formatPaiseToINR(e.savingsAmountPaise) })})
                 </option>
               ))}
             </Select>
           </div>
           <div>
             <Label htmlFor="fr-amt" required>
-              Requested Amount (₹)
+              {t("fundChitAdmin.financing.requestedAmount")}
             </Label>
             <Input
               id="fr-amt"
@@ -498,15 +503,15 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
             />
           </div>
           <div>
-            <Label htmlFor="fr-purp">Purpose</Label>
+            <Label htmlFor="fr-purp">{t("fundChitAdmin.financing.purpose")}</Label>
             <Input id="fr-purp" value={reqPurpose} onChange={(e) => setReqPurpose(e.target.value)} />
           </div>
           <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
             <Button variant="outline" onClick={() => setNewReqOpen(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={createReqMut.isPending}>
-              Submit Request
+              {t("fundChitAdmin.financing.submitRequestBtn")}
             </Button>
           </div>
         </form>
@@ -516,7 +521,7 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
       <Modal
         open={Boolean(proposeReq)}
         onClose={() => setProposeReq(null)}
-        title={`Propose Fund Terms — ${proposeReq?.requestCode ?? ""}`}
+        title={t("fundChitAdmin.financing.proposeTitle", { code: proposeReq?.requestCode ?? "" })}
       >
         <form
           onSubmit={(e) => {
@@ -527,7 +532,7 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
         >
           <div>
             <Label htmlFor="p-amt" required>
-              Proposed Principal Amount (₹)
+              {t("fundChitAdmin.financing.proposedPrincipal")}
             </Label>
             <Input
               id="p-amt"
@@ -539,21 +544,21 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
           </div>
           <div>
             <Label htmlFor="p-type" required>
-              Interest Type
+              {t("fundChitAdmin.financing.interestType")}
             </Label>
             <Select
               id="p-type"
               value={propType}
               onChange={(e) => setPropType(e.target.value as FundInterestType)}
             >
-              <option value="PERCENTAGE">PERCENTAGE (% per cycle)</option>
-              <option value="FIXED_AMOUNT">FIXED_AMOUNT (proportional ₹)</option>
+              <option value="PERCENTAGE">{t("fundChitAdmin.financing.optPercentage")}</option>
+              <option value="FIXED_AMOUNT">{t("fundChitAdmin.financing.optFixed")}</option>
             </Select>
           </div>
           {propType === "PERCENTAGE" ? (
             <div>
               <Label htmlFor="p-bps" required>
-                Interest Rate (bps — 150 = 1.5%)
+                {t("fundChitAdmin.financing.interestRateBps")}
               </Label>
               <Input
                 id="p-bps"
@@ -566,7 +571,7 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
           ) : (
             <div>
               <Label htmlFor="p-fix" required>
-                Fixed Interest per Cycle (₹)
+                {t("fundChitAdmin.financing.fixedInterest")}
               </Label>
               <Input
                 id="p-fix"
@@ -579,10 +584,10 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
           )}
           <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
             <Button variant="outline" onClick={() => setProposeReq(null)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={proposeMut.isPending}>
-              Send Proposal for Member Acceptance
+              {t("fundChitAdmin.financing.sendProposal")}
             </Button>
           </div>
         </form>
@@ -592,30 +597,30 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
         open={Boolean(distTarget)}
         onClose={() => setDistTarget(null)}
         onConfirm={() => distMut.mutate()}
-        title="Record Fund Distribution"
-        description="Only distributed cash increases member fund principal and accrues interest from the next cycle."
+        title={t("fundChitAdmin.financing.distTitle")}
+        description={t("fundChitAdmin.financing.distDescription")}
         details={
           distTarget
             ? [
-                { label: "Agreement", value: distTarget.agreementCode },
-                { label: "Available Drawdown", value: formatPaiseToINR(distTarget.availableDrawdownPaise) },
-                { label: "Idempotency Key", value: distKey },
+                { label: t("fundChitAdmin.financing.agreement"), value: distTarget.agreementCode },
+                { label: t("fundChitAdmin.financing.availableDrawdown"), value: formatPaiseToINR(distTarget.availableDrawdownPaise) },
+                { label: t("fundChitAdmin.common.idempotencyKey"), value: distKey },
               ]
             : undefined
         }
-        confirmLabel="Post Distribution"
+        confirmLabel={t("fundChitAdmin.financing.postDistribution")}
         loading={distMut.isPending}
       >
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <Label htmlFor="d-amt" required>
-              Amount (₹)
+              {t("fundChitAdmin.financing.amountRupees")}
             </Label>
             <Input id="d-amt" type="number" value={distAmt} onChange={(e) => setDistAmt(e.target.value)} />
           </div>
           <div>
             <Label htmlFor="d-date" required>
-              Date
+              {t("common.date")}
             </Label>
             <Input id="d-date" type="date" value={distDate} onChange={(e) => setDistDate(e.target.value)} />
           </div>
@@ -626,29 +631,29 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
         open={Boolean(repTarget)}
         onClose={() => setRepTarget(null)}
         onConfirm={() => repMut.mutate()}
-        title="Record Member Principal Repayment"
+        title={t("fundChitAdmin.financing.repayTitle")}
         details={
           repTarget
             ? [
-                { label: "Agreement", value: repTarget.agreementCode },
-                { label: "Outstanding Principal", value: formatPaiseToINR(repTarget.outstandingPrincipalPaise) },
-                { label: "Idempotency Key", value: repKey },
+                { label: t("fundChitAdmin.financing.agreement"), value: repTarget.agreementCode },
+                { label: t("fundChitAdmin.financing.outstandingPrincipal"), value: formatPaiseToINR(repTarget.outstandingPrincipalPaise) },
+                { label: t("fundChitAdmin.common.idempotencyKey"), value: repKey },
               ]
             : undefined
         }
-        confirmLabel="Post Principal Repayment"
+        confirmLabel={t("fundChitAdmin.financing.postRepayment")}
         loading={repMut.isPending}
       >
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <Label htmlFor="rp-amt" required>
-              Amount (₹)
+              {t("fundChitAdmin.financing.amountRupees")}
             </Label>
             <Input id="rp-amt" type="number" value={repAmt} onChange={(e) => setRepAmt(e.target.value)} />
           </div>
           <div>
             <Label htmlFor="rp-date" required>
-              Date
+              {t("common.date")}
             </Label>
             <Input id="rp-date" type="date" value={repDate} onChange={(e) => setRepDate(e.target.value)} />
           </div>
@@ -659,22 +664,22 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
         open={Boolean(intPayTarget)}
         onClose={() => setIntPayTarget(null)}
         onConfirm={() => payIntMut.mutate()}
-        title="Record Fund Interest Payment"
+        title={t("fundChitAdmin.financing.intPayTitle")}
         details={
           intPayTarget
             ? [
-                { label: "Agreement", value: intPayTarget.agreementCode },
-                { label: "Idempotency Key", value: intPayKey },
+                { label: t("fundChitAdmin.financing.agreement"), value: intPayTarget.agreementCode },
+                { label: t("fundChitAdmin.common.idempotencyKey"), value: intPayKey },
               ]
             : undefined
         }
-        confirmLabel="Post Interest Payment"
+        confirmLabel={t("fundChitAdmin.financing.postInterestPayment")}
         loading={payIntMut.isPending}
       >
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <Label htmlFor="ip-amt" required>
-              Paid Interest (₹)
+              {t("fundChitAdmin.financing.paidInterest")}
             </Label>
             <Input
               id="ip-amt"
@@ -685,7 +690,7 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
           </div>
           <div>
             <Label htmlFor="ip-date" required>
-              Date
+              {t("common.date")}
             </Label>
             <Input
               id="ip-date"

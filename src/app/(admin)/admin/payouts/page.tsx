@@ -23,7 +23,7 @@ import type {
 } from "@/types/backend";
 
 export default function AdminPayoutsPage() {
-  const { t } = useAppPreferences();
+  const { t, hasKey } = useAppPreferences();
   const queryClient = useQueryClient();
 
   const [activeTab, setActiveTab] = useState<"requests" | "completed" | "maturity">("requests");
@@ -123,7 +123,7 @@ export default function AdminPayoutsPage() {
         requestNotes: newReqNotes.trim() || undefined,
       }),
     onSuccess: (created) => {
-      toast.success(`Payout request ${created.requestCode} submitted.`);
+      toast.success(t("adminFinance.payouts.submitted", { code: created.requestCode }));
       setNewReqOpen(false);
       setNewReqEnrollmentId("");
       setNewReqNotes("");
@@ -134,10 +134,10 @@ export default function AdminPayoutsPage() {
 
   const approveMutation = useMutation({
     mutationFn: () => {
-      if (!approvingReq) throw new Error("No request selected");
+      if (!approvingReq) throw new Error(t("adminFinance.payouts.errNoRequest"));
       const hasDues = approvingReq.outstandingInstallmentsPaise > 0;
       if (hasDues && duesOverrideReason.trim().length < 3) {
-        throw new Error("Override reason is mandatory when member has pending dues.");
+        throw new Error(t("adminFinance.payouts.errOverrideReason"));
       }
       return payoutRequestsService.approve(approvingReq.requestId, {
         duesOverrideApproved: hasDues,
@@ -145,7 +145,7 @@ export default function AdminPayoutsPage() {
       });
     },
     onSuccess: () => {
-      toast.success("Payout request approved (approval does not disburse money).");
+      toast.success(t("adminFinance.payouts.approved"));
       setApprovingReq(null);
       setDuesOverrideReason("");
       invalidateAll();
@@ -160,7 +160,7 @@ export default function AdminPayoutsPage() {
         confirmationNotes: "Confirmed updated cross-month payout entitlement",
       }),
     onSuccess: () => {
-      toast.success("Updated applicable payout amount confirmed.");
+      toast.success(t("adminFinance.payouts.updatedAmountConfirmed"));
       invalidateAll();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -174,7 +174,7 @@ export default function AdminPayoutsPage() {
         req.currentApplicablePayoutPaise,
       ),
     onSuccess: () => {
-      toast.success("Available group funds reserved for payout.");
+      toast.success(t("adminFinance.payouts.reserved"));
       invalidateAll();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -188,7 +188,7 @@ export default function AdminPayoutsPage() {
         generateIdempotencyKey("rel"),
       ),
     onSuccess: () => {
-      toast.success("Fund reservation released back to available balance.");
+      toast.success(t("adminFinance.payouts.released"));
       invalidateAll();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -196,14 +196,14 @@ export default function AdminPayoutsPage() {
 
   const rejectCancelMutation = useMutation({
     mutationFn: () => {
-      if (!rejectTarget) throw new Error("No request selected");
-      if (rejectReason.trim().length < 3) throw new Error("Mandatory reason (3+ chars) required.");
+      if (!rejectTarget) throw new Error(t("adminFinance.payouts.errNoRequest"));
+      if (rejectReason.trim().length < 3) throw new Error(t("adminFinance.payouts.errReason"));
       return rejectTarget.mode === "reject"
         ? payoutRequestsService.reject(rejectTarget.req.requestId, rejectReason.trim())
         : payoutRequestsService.cancel(rejectTarget.req.requestId, rejectReason.trim());
     },
     onSuccess: () => {
-      toast.success("Payout request status updated.");
+      toast.success(t("adminFinance.payouts.statusUpdated"));
       setRejectTarget(null);
       setRejectReason("");
       invalidateAll();
@@ -213,7 +213,7 @@ export default function AdminPayoutsPage() {
 
   const disburseMutation = useMutation({
     mutationFn: () => {
-      if (!disbursingReq) throw new Error("No request selected");
+      if (!disbursingReq) throw new Error(t("adminFinance.payouts.errNoRequest"));
       return payoutRequestsService.disburse(
         disbursingReq.requestId,
         {
@@ -228,7 +228,11 @@ export default function AdminPayoutsPage() {
     },
     onSuccess: (res) => {
       toast.success(
-        `Payout ${res.payout.payoutCode} recorded (${res.receipt.receiptNumber}). ${res.adjustedFutureObligationsCount} future installment(s) updated.`,
+        t("adminFinance.payouts.disbursed", {
+          code: res.payout.payoutCode,
+          receipt: res.receipt.receiptNumber,
+          count: String(res.adjustedFutureObligationsCount),
+        }),
       );
       setDisbursingReq(null);
       setDisburseKey("");
@@ -239,11 +243,16 @@ export default function AdminPayoutsPage() {
 
   const generateMaturityMutation = useMutation({
     mutationFn: () => {
-      if (groupFilter === "ALL") throw new Error("Select a specific group to generate maturity settlements.");
+      if (groupFilter === "ALL") throw new Error(t("adminFinance.payouts.errSelectGroup"));
       return maturitySettlementsService.generate(groupFilter, generateIdempotencyKey("matgen"));
     },
     onSuccess: (res) => {
-      toast.success(`Maturity settlements: ${res.generatedCount} generated, ${res.skippedExistingCount} existing.`);
+      toast.success(
+        t("adminFinance.payouts.maturityGenerated", {
+          generated: String(res.generatedCount),
+          existing: String(res.skippedExistingCount),
+        }),
+      );
       invalidateAll();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -251,14 +260,14 @@ export default function AdminPayoutsPage() {
 
   const reviewMatMutation = useMutation({
     mutationFn: () => {
-      if (!reviewingMat) throw new Error("No settlement selected");
+      if (!reviewingMat) throw new Error(t("adminFinance.payouts.errNoSettlement"));
       return maturitySettlementsService.review(reviewingMat.id, {
         decision: matDecision,
         reviewReason: matReason.trim(),
       });
     },
     onSuccess: () => {
-      toast.success("Maturity review updated.");
+      toast.success(t("adminFinance.payouts.reviewUpdated"));
       setReviewingMat(null);
       setMatReason("");
       invalidateAll();
@@ -268,7 +277,7 @@ export default function AdminPayoutsPage() {
 
   const disburseMatMutation = useMutation({
     mutationFn: () => {
-      if (!disbursingMat) throw new Error("No settlement selected");
+      if (!disbursingMat) throw new Error(t("adminFinance.payouts.errNoSettlement"));
       return maturitySettlementsService.disburse(
         disbursingMat.id,
         {
@@ -281,7 +290,7 @@ export default function AdminPayoutsPage() {
       );
     },
     onSuccess: (res) => {
-      toast.success(`Maturity payout ${res.payout.payoutCode} recorded!`);
+      toast.success(t("adminFinance.payouts.maturityDisbursed", { code: res.payout.payoutCode }));
       setDisbursingMat(null);
       setDisburseKey("");
       invalidateAll();
@@ -302,9 +311,9 @@ export default function AdminPayoutsPage() {
           <div className="flex flex-wrap items-center gap-2">
             {(
               [
-                { id: "requests", label: "Payout Requests" },
-                { id: "completed", label: "Completed Payouts" },
-                { id: "maturity", label: "Regular Chit Maturity" },
+                { id: "requests", label: t("adminFinance.payouts.tabRequests") },
+                { id: "completed", label: t("adminFinance.payouts.tabCompleted") },
+                { id: "maturity", label: t("adminFinance.payouts.tabMaturity") },
               ] as const
             ).map((tab) => (
               <button
@@ -327,7 +336,7 @@ export default function AdminPayoutsPage() {
               onChange={(e) => setGroupFilter(e.target.value)}
               className="w-56"
             >
-              <option value="ALL">All Regular Chit Groups</option>
+              <option value="ALL">{t("adminFinance.payouts.allGroups")}</option>
               {(groupsQuery.data?.data ?? []).map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.groupCode} — {g.name}
@@ -343,11 +352,11 @@ export default function AdminPayoutsPage() {
                 disabled={groupFilter === "ALL" || generateMaturityMutation.isPending}
                 onClick={() => generateMaturityMutation.mutate()}
               >
-                Generate Group Maturity Settlements
+                {t("adminFinance.payouts.generateMaturity")}
               </Button>
             ) : (
               <Button size="sm" onClick={() => setNewReqOpen(true)}>
-                <Plus className="h-4 w-4" /> New Payout Request
+                <Plus className="h-4 w-4" /> {t("adminFinance.payouts.newRequest")}
               </Button>
             )}
           </div>
@@ -362,8 +371,8 @@ export default function AdminPayoutsPage() {
               <LoadingState rows={5} />
             ) : (requestsQuery.data?.data ?? []).length === 0 ? (
               <EmptyState
-                title="No payout requests"
-                description="Multiple payouts per month are permitted whenever actual available cash allows."
+                title={t("adminFinance.payouts.emptyTitle")}
+                description={t("adminFinance.payouts.emptyDesc")}
                 icon={HandCoins}
               />
             ) : (
@@ -380,7 +389,7 @@ export default function AdminPayoutsPage() {
                             <StatusBadge status={req.status} />
                             {req.requiresUpdatedAmountConfirmation && (
                               <span className="rounded-full bg-amber-100 text-amber-900 px-2 py-0.5 text-[10px] font-semibold">
-                                Cross-Month Updated Amount Confirmation Required
+                                {t("adminFinance.payouts.crossMonthRequired")}
                               </span>
                             )}
                           </div>
@@ -389,28 +398,31 @@ export default function AdminPayoutsPage() {
                             {req.enrollment?.enrollmentCode}
                           </p>
                           <p className="text-xs text-[var(--text-secondary)]">
-                            Requested M{req.requestedGroupMonth} ({formatPaiseToINR(req.originalQuotedAmountPaise)}) •
-                            Current Applicable M{req.currentApplicableGroupMonth} (
-                            <strong>{formatPaiseToINR(req.currentApplicablePayoutPaise)}</strong>) •
-                            Waiting {req.waitingDays}d
+                            {t("adminFinance.payouts.requestedLine", {
+                              month: String(req.requestedGroupMonth),
+                              amount: formatPaiseToINR(req.originalQuotedAmountPaise),
+                            })}{" "}
+                            • {t("adminFinance.payouts.currentApplicable", { month: String(req.currentApplicableGroupMonth) })} (
+                            <strong>{formatPaiseToINR(req.currentApplicablePayoutPaise)}</strong>) •{" "}
+                            {t("adminFinance.payouts.waitingDays", { days: String(req.waitingDays) })}
                           </p>
                         </div>
 
                         <div className="text-right text-xs space-y-0.5">
                           <p>
-                            Available Cash:{" "}
+                            {t("adminFinance.payouts.availableCash")}:{" "}
                             <strong className="tabular-nums text-[#166534]">
                               {formatPaiseToINR(req.usableFundsForRequestPaise ?? req.availableFundsPaise)}
                             </strong>
                           </p>
                           {(req.fundingShortfallPaise ?? 0) > 0 && (
                             <p className="text-[#DC2626] font-semibold tabular-nums">
-                              Shortfall: {formatPaiseToINR(req.fundingShortfallPaise)}
+                              {t("adminFinance.payouts.shortfall")}: {formatPaiseToINR(req.fundingShortfallPaise)}
                             </p>
                           )}
                           {req.outstandingInstallmentsPaise > 0 && (
                             <p className="text-[#D97706] tabular-nums">
-                              Pending Dues: {formatPaiseToINR(req.outstandingInstallmentsPaise)}
+                              {t("adminFinance.payouts.pendingDues")}: {formatPaiseToINR(req.outstandingInstallmentsPaise)}
                             </p>
                           )}
                         </div>
@@ -425,7 +437,7 @@ export default function AdminPayoutsPage() {
                               setDuesOverrideReason("");
                             }}
                           >
-                            Approve Request
+                            {t("adminFinance.payouts.approveRequest")}
                           </Button>
                         )}
                         {req.requiresUpdatedAmountConfirmation && (
@@ -434,7 +446,7 @@ export default function AdminPayoutsPage() {
                             variant="gold"
                             onClick={() => confirmUpdatedAmountMutation.mutate(req)}
                           >
-                            Confirm M{req.currentApplicableGroupMonth} Amount
+                            {t("adminFinance.payouts.confirmAmount", { month: String(req.currentApplicableGroupMonth) })}
                           </Button>
                         )}
                         {(req.status === "APPROVED" || req.status === "AWAITING_FUNDS") &&
@@ -445,7 +457,7 @@ export default function AdminPayoutsPage() {
                               variant="outline"
                               onClick={() => reserveMutation.mutate(req)}
                             >
-                              <Wallet className="h-3.5 w-3.5" /> Reserve Funds
+                              <Wallet className="h-3.5 w-3.5" /> {t("adminFinance.payouts.reserveFunds")}
                             </Button>
                           )}
                         {req.fundReservationId && (
@@ -454,7 +466,7 @@ export default function AdminPayoutsPage() {
                             variant="outline"
                             onClick={() => releaseMutation.mutate(req)}
                           >
-                            Release Reservation
+                            {t("adminFinance.payouts.releaseReservation")}
                           </Button>
                         )}
                         {(req.status === "APPROVED" ||
@@ -473,7 +485,7 @@ export default function AdminPayoutsPage() {
                                 setDisburseKey(generateIdempotencyKey("disb"));
                               }}
                             >
-                              <CheckCircle2 className="h-3.5 w-3.5" /> Record Payout Disbursement
+                              <CheckCircle2 className="h-3.5 w-3.5" /> {t("adminFinance.payouts.recordDisbursement")}
                             </Button>
                           )}
                         {(req.status === "PENDING" ||
@@ -488,7 +500,7 @@ export default function AdminPayoutsPage() {
                                 setRejectReason("");
                               }}
                             >
-                              Reject
+                              {t("adminFinance.payouts.reject")}
                             </Button>
                             <Button
                               size="sm"
@@ -498,7 +510,7 @@ export default function AdminPayoutsPage() {
                                 setRejectReason("");
                               }}
                             >
-                              Cancel
+                              {t("common.cancel")}
                             </Button>
                           </>
                         )}
@@ -515,7 +527,7 @@ export default function AdminPayoutsPage() {
         {activeTab === "completed" && (
           <Card>
             <CardHeader>
-              <CardTitle>Disbursed Regular & Maturity Payouts</CardTitle>
+              <CardTitle>{t("adminFinance.payouts.completedTitle")}</CardTitle>
             </CardHeader>
             <CardContent className="p-0 overflow-x-auto">
               {payoutsQuery.isLoading ? (
@@ -524,18 +536,18 @@ export default function AdminPayoutsPage() {
                 <ErrorState error={payoutsQuery.error} />
               ) : (payoutsQuery.data?.data ?? []).length === 0 ? (
                 <div className="p-6 text-xs text-[var(--text-secondary)]">
-                  No payouts have been disbursed yet.
+                  {t("adminFinance.payouts.noCompleted")}
                 </div>
               ) : (
                 <table className="w-full text-left text-xs sm:text-sm">
                   <thead>
                     <tr className="border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
-                      <th className="px-4 py-3">Payout Code</th>
-                      <th className="px-4 py-3">Type</th>
-                      <th className="px-4 py-3">Disbursement Month</th>
-                      <th className="px-4 py-3">Date / Method</th>
-                      <th className="px-4 py-3">Amount</th>
-                      <th className="px-4 py-3 text-right">Voucher</th>
+                      <th className="px-4 py-3">{t("adminFinance.payouts.colPayoutCode")}</th>
+                      <th className="px-4 py-3">{t("adminFinance.payouts.colType")}</th>
+                      <th className="px-4 py-3">{t("adminFinance.payouts.colDisbMonth")}</th>
+                      <th className="px-4 py-3">{t("adminFinance.payouts.colDateMethod")}</th>
+                      <th className="px-4 py-3">{t("common.amount")}</th>
+                      <th className="px-4 py-3 text-right">{t("adminFinance.payouts.colVoucher")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border-soft)]">
@@ -544,16 +556,17 @@ export default function AdminPayoutsPage() {
                         <td className="px-4 py-3 font-mono font-semibold">{p.payoutCode}</td>
                         <td className="px-4 py-3">{p.payoutType}</td>
                         <td className="px-4 py-3">
-                          Month {p.actualDisbursementGroupMonth}
+                          {t("adminFinance.payouts.monthN", { month: String(p.actualDisbursementGroupMonth) })}
                           {p.requestedGroupMonth &&
                             p.requestedGroupMonth !== p.actualDisbursementGroupMonth && (
                               <span className="block text-[10px] text-[var(--text-secondary)]">
-                                Requested M{p.requestedGroupMonth}
+                                {t("adminFinance.payouts.requestedShort", { month: String(p.requestedGroupMonth) })}
                               </span>
                             )}
                         </td>
                         <td className="px-4 py-3 text-xs">
-                          {formatDateDDMMYYYY(p.disbursementDate)} • {p.paymentMethod}
+                          {formatDateDDMMYYYY(p.disbursementDate)} •{" "}
+                          {hasKey(`methods.${p.paymentMethod}`) ? t(`methods.${p.paymentMethod}`) : p.paymentMethod}
                         </td>
                         <td className="px-4 py-3 font-bold tabular-nums text-[#166534]">
                           {formatPaiseToINR(p.payoutAmountPaise)}
@@ -561,7 +574,7 @@ export default function AdminPayoutsPage() {
                         <td className="px-4 py-3 text-right">
                           <Link href={`/admin/receipts?id=${p.receiptId}`}>
                             <Button size="sm" variant="outline">
-                              View Voucher
+                              {t("adminFinance.payouts.viewVoucher")}
                             </Button>
                           </Link>
                         </td>
@@ -578,7 +591,7 @@ export default function AdminPayoutsPage() {
         {activeTab === "maturity" && (
           <Card>
             <CardHeader>
-              <CardTitle>Regular Chit Maturity Settlements</CardTitle>
+              <CardTitle>{t("adminFinance.payouts.maturityTitle")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               {maturityQuery.isLoading ? (
@@ -587,8 +600,8 @@ export default function AdminPayoutsPage() {
                 <ErrorState error={maturityQuery.error} />
               ) : (maturityQuery.data?.data ?? []).length === 0 ? (
                 <p className="text-xs text-[var(--text-secondary)]">
-                  Select a Regular Chit group above and click{" "}
-                  <strong>Generate Group Maturity Settlements</strong> once eligible.
+                  {t("adminFinance.payouts.maturityHintPre")} <strong>{t("adminFinance.payouts.generateMaturity")}</strong>{" "}
+                  {t("adminFinance.payouts.maturityHintPost")}
                 </p>
               ) : (
                 (maturityQuery.data?.data ?? []).map((mat) => (
@@ -598,8 +611,8 @@ export default function AdminPayoutsPage() {
                   >
                     <div>
                       <p className="font-semibold">
-                        <span className="font-mono text-[#166534]">{mat.settlementCode}</span> • Gross{" "}
-                        {formatPaiseToINR(mat.grossEntitlementPaise)} • Pending Dues{" "}
+                        <span className="font-mono text-[#166534]">{mat.settlementCode}</span> • {t("adminFinance.payouts.gross")}{" "}
+                        {formatPaiseToINR(mat.grossEntitlementPaise)} • {t("adminFinance.payouts.pendingDues")}{" "}
                         {formatPaiseToINR(mat.currentOutstandingDuesPaise)}
                       </p>
                       <div className="flex flex-wrap gap-2 mt-1">
@@ -618,7 +631,7 @@ export default function AdminPayoutsPage() {
                             setMatReason("");
                           }}
                         >
-                          Review Settlement
+                          {t("adminFinance.payouts.reviewSettlement")}
                         </Button>
                       )}
                       {mat.reviewStatus === "APPROVED" &&
@@ -634,7 +647,7 @@ export default function AdminPayoutsPage() {
                               setDisburseKey(generateIdempotencyKey("matdisb"));
                             }}
                           >
-                            Disburse Maturity
+                            {t("adminFinance.payouts.disburseMaturity")}
                           </Button>
                         )}
                     </div>
@@ -650,7 +663,7 @@ export default function AdminPayoutsPage() {
       <Modal
         open={newReqOpen}
         onClose={() => setNewReqOpen(false)}
-        title="Submit Regular Chit Payout Request"
+        title={t("adminFinance.payouts.modalNewTitle")}
       >
         <form
           onSubmit={(e) => {
@@ -661,7 +674,7 @@ export default function AdminPayoutsPage() {
         >
           <div>
             <Label htmlFor="pr-enr" required>
-              Active Regular Chit Enrollment
+              {t("adminFinance.payouts.activeEnrollment")}
             </Label>
             <Select
               id="pr-enr"
@@ -669,7 +682,7 @@ export default function AdminPayoutsPage() {
               value={newReqEnrollmentId}
               onChange={(e) => setNewReqEnrollmentId(e.target.value)}
             >
-              <option value="">-- Select enrollment --</option>
+              <option value="">{t("adminFinance.payouts.selectEnrollment")}</option>
               {(enrollmentsQuery.data?.data ?? [])
                 .filter((e) => e.payoutStatus !== "RECEIVED")
                 .map((e) => (
@@ -680,7 +693,7 @@ export default function AdminPayoutsPage() {
             </Select>
           </div>
           <div>
-            <Label htmlFor="pr-notes">Notes (Optional)</Label>
+            <Label htmlFor="pr-notes">{t("adminFinance.payouts.notesOptional")}</Label>
             <Input
               id="pr-notes"
               value={newReqNotes}
@@ -689,10 +702,10 @@ export default function AdminPayoutsPage() {
           </div>
           <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
             <Button variant="outline" onClick={() => setNewReqOpen(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={createReqMutation.isPending || !newReqEnrollmentId}>
-              Submit Request
+              {t("adminFinance.payouts.submitRequest")}
             </Button>
           </div>
         </form>
@@ -702,7 +715,7 @@ export default function AdminPayoutsPage() {
       <Modal
         open={Boolean(approvingReq)}
         onClose={() => setApprovingReq(null)}
-        title="Approve Payout Request"
+        title={t("adminFinance.payouts.modalApproveTitle")}
       >
         {approvingReq && (
           <form
@@ -714,14 +727,14 @@ export default function AdminPayoutsPage() {
           >
             <div className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-canvas)] p-3 space-y-1">
               <p>
-                Request: <strong>{approvingReq.requestCode}</strong> ({approvingReq.member?.name})
+                {t("adminFinance.payouts.request")}: <strong>{approvingReq.requestCode}</strong> ({approvingReq.member?.name})
               </p>
               <p>
-                Current Applicable Payout (M{approvingReq.currentApplicableGroupMonth}):{" "}
+                {t("adminFinance.payouts.currentApplicablePayout", { month: String(approvingReq.currentApplicableGroupMonth) })}:{" "}
                 <strong>{formatPaiseToINR(approvingReq.currentApplicablePayoutPaise)}</strong>
               </p>
               <p>
-                Outstanding Dues:{" "}
+                {t("adminFinance.payouts.outstandingDues")}:{" "}
                 <strong className={approvingReq.outstandingInstallmentsPaise > 0 ? "text-[#DC2626]" : ""}>
                   {formatPaiseToINR(approvingReq.outstandingInstallmentsPaise)}
                 </strong>
@@ -730,13 +743,13 @@ export default function AdminPayoutsPage() {
             {approvingReq.outstandingInstallmentsPaise > 0 && (
               <div>
                 <Label htmlFor="apr-override" required>
-                  Mandatory Dues Override Reason
+                  {t("adminFinance.payouts.duesOverrideReason")}
                 </Label>
                 <Input
                   id="apr-override"
                   required
                   minLength={3}
-                  placeholder="Admin override approval justification"
+                  placeholder={t("adminFinance.payouts.overridePlaceholder")}
                   value={duesOverrideReason}
                   onChange={(e) => setDuesOverrideReason(e.target.value)}
                 />
@@ -744,10 +757,10 @@ export default function AdminPayoutsPage() {
             )}
             <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
               <Button variant="outline" onClick={() => setApprovingReq(null)}>
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={approveMutation.isPending}>
-                Approve Request
+                {t("adminFinance.payouts.approveRequest")}
               </Button>
             </div>
           </form>
@@ -758,7 +771,7 @@ export default function AdminPayoutsPage() {
       <Modal
         open={Boolean(rejectTarget)}
         onClose={() => setRejectTarget(null)}
-        title={rejectTarget?.mode === "reject" ? "Reject Payout Request" : "Cancel Payout Request"}
+        title={rejectTarget?.mode === "reject" ? t("adminFinance.payouts.modalRejectTitle") : t("adminFinance.payouts.modalCancelTitle")}
       >
         <form
           onSubmit={(e) => {
@@ -769,7 +782,7 @@ export default function AdminPayoutsPage() {
         >
           <div>
             <Label htmlFor="rej-reason" required>
-              Mandatory Reason
+              {t("adminFinance.payouts.mandatoryReason")}
             </Label>
             <Input
               id="rej-reason"
@@ -781,10 +794,10 @@ export default function AdminPayoutsPage() {
           </div>
           <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
             <Button variant="outline" onClick={() => setRejectTarget(null)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" variant="danger" disabled={rejectCancelMutation.isPending}>
-              Confirm
+              {t("common.confirm")}
             </Button>
           </div>
         </form>
@@ -795,26 +808,26 @@ export default function AdminPayoutsPage() {
         open={Boolean(disbursingReq)}
         onClose={() => setDisbursingReq(null)}
         onConfirm={() => disburseMutation.mutate()}
-        title="Record External Payout Disbursement"
-        description="Confirm this external payment was already paid. Subsequent monthly contributions for this enrollment increase automatically starting the following month (never the payout month itself)."
+        title={t("adminFinance.payouts.disbDialogTitle")}
+        description={t("adminFinance.payouts.disbDialogDesc")}
         details={
           disbursingReq
             ? [
-                { label: "Request", value: disbursingReq.requestCode },
-                { label: "Member / Enrollment", value: `${disbursingReq.member?.name} (${disbursingReq.enrollment?.enrollmentCode})` },
-                { label: "Actual Month", value: `Month ${disbursingReq.currentApplicableGroupMonth}` },
-                { label: "Payout Amount", value: formatPaiseToINR(disbursingReq.currentApplicablePayoutPaise) },
-                { label: "Idempotency Key", value: disburseKey },
+                { label: t("adminFinance.payouts.request"), value: disbursingReq.requestCode },
+                { label: t("adminFinance.payouts.memberEnrollment"), value: `${disbursingReq.member?.name} (${disbursingReq.enrollment?.enrollmentCode})` },
+                { label: t("adminFinance.payouts.actualMonth"), value: t("adminFinance.payouts.monthN", { month: String(disbursingReq.currentApplicableGroupMonth) }) },
+                { label: t("adminFinance.payouts.payoutAmount"), value: formatPaiseToINR(disbursingReq.currentApplicablePayoutPaise) },
+                { label: t("adminFinance.common.idempotencyKey"), value: disburseKey },
               ]
             : undefined
         }
-        confirmLabel="Record Payout Disbursement"
+        confirmLabel={t("adminFinance.payouts.recordDisbursement")}
         loading={disburseMutation.isPending}
       >
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <Label htmlFor="disb-date" required>
-              Disbursement Date
+              {t("adminFinance.payouts.disbursementDate")}
             </Label>
             <Input
               id="disb-date"
@@ -825,21 +838,21 @@ export default function AdminPayoutsPage() {
           </div>
           <div>
             <Label htmlFor="disb-method" required>
-              Method
+              {t("common.method")}
             </Label>
             <Select
               id="disb-method"
               value={disburseMethod}
               onChange={(e) => setDisburseMethod(e.target.value as BackendPaymentMethod)}
             >
-              <option value="BANK_TRANSFER">Bank Transfer</option>
-              <option value="UPI">UPI</option>
-              <option value="CASH">Cash</option>
+              <option value="BANK_TRANSFER">{t("methods.BANK_TRANSFER")}</option>
+              <option value="UPI">{t("methods.UPI")}</option>
+              <option value="CASH">{t("methods.CASH")}</option>
             </Select>
           </div>
         </div>
         <div>
-          <Label htmlFor="disb-ref">Reference Number</Label>
+          <Label htmlFor="disb-ref">{t("adminFinance.common.referenceNumber")}</Label>
           <Input id="disb-ref" value={disburseRef} onChange={(e) => setDisburseRef(e.target.value)} />
         </div>
       </ConfirmDialog>
@@ -848,7 +861,7 @@ export default function AdminPayoutsPage() {
       <Modal
         open={Boolean(reviewingMat)}
         onClose={() => setReviewingMat(null)}
-        title="Review Regular Chit Maturity Settlement"
+        title={t("adminFinance.payouts.modalReviewTitle")}
       >
         <form
           onSubmit={(e) => {
@@ -859,20 +872,20 @@ export default function AdminPayoutsPage() {
         >
           <div>
             <Label htmlFor="mat-dec" required>
-              Decision
+              {t("adminFinance.payouts.decision")}
             </Label>
             <Select
               id="mat-dec"
               value={matDecision}
               onChange={(e) => setMatDecision(e.target.value as "APPROVED" | "ON_HOLD")}
             >
-              <option value="APPROVED">APPROVED</option>
-              <option value="ON_HOLD">ON HOLD</option>
+              <option value="APPROVED">{t("adminFinance.payouts.decisionApproved")}</option>
+              <option value="ON_HOLD">{t("adminFinance.payouts.decisionOnHold")}</option>
             </Select>
           </div>
           <div>
             <Label htmlFor="mat-reason" required>
-              Review Reason
+              {t("adminFinance.payouts.reviewReason")}
             </Label>
             <Input
               id="mat-reason"
@@ -884,10 +897,10 @@ export default function AdminPayoutsPage() {
           </div>
           <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
             <Button variant="outline" onClick={() => setReviewingMat(null)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={reviewMatMutation.isPending}>
-              Save Review
+              {t("adminFinance.payouts.saveReview")}
             </Button>
           </div>
         </form>
@@ -898,23 +911,23 @@ export default function AdminPayoutsPage() {
         open={Boolean(disbursingMat)}
         onClose={() => setDisbursingMat(null)}
         onConfirm={() => disburseMatMutation.mutate()}
-        title="Disburse Regular Chit Maturity Payout"
+        title={t("adminFinance.payouts.matDialogTitle")}
         details={
           disbursingMat
             ? [
-                { label: "Settlement", value: disbursingMat.settlementCode },
-                { label: "Gross Entitlement", value: formatPaiseToINR(disbursingMat.grossEntitlementPaise) },
-                { label: "Idempotency Key", value: disburseKey },
+                { label: t("adminFinance.payouts.settlement"), value: disbursingMat.settlementCode },
+                { label: t("adminFinance.payouts.grossEntitlement"), value: formatPaiseToINR(disbursingMat.grossEntitlementPaise) },
+                { label: t("adminFinance.common.idempotencyKey"), value: disburseKey },
               ]
             : undefined
         }
-        confirmLabel="Disburse Maturity Payout"
+        confirmLabel={t("adminFinance.payouts.disburseMaturityPayout")}
         loading={disburseMatMutation.isPending}
       >
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <Label htmlFor="mdisb-date" required>
-              Date
+              {t("common.date")}
             </Label>
             <Input
               id="mdisb-date"
@@ -925,16 +938,16 @@ export default function AdminPayoutsPage() {
           </div>
           <div>
             <Label htmlFor="mdisb-method" required>
-              Method
+              {t("common.method")}
             </Label>
             <Select
               id="mdisb-method"
               value={disburseMethod}
               onChange={(e) => setDisburseMethod(e.target.value as BackendPaymentMethod)}
             >
-              <option value="BANK_TRANSFER">Bank Transfer</option>
-              <option value="UPI">UPI</option>
-              <option value="CASH">Cash</option>
+              <option value="BANK_TRANSFER">{t("methods.BANK_TRANSFER")}</option>
+              <option value="UPI">{t("methods.UPI")}</option>
+              <option value="CASH">{t("methods.CASH")}</option>
             </Select>
           </div>
         </div>

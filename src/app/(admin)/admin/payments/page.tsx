@@ -61,14 +61,14 @@ export default function AdminPaymentsPage() {
 
   const reverseMutation = useMutation({
     mutationFn: () => {
-      if (!reversing) throw new Error("No payment selected");
+      if (!reversing) throw new Error(t("adminOps.payments.noPayment"));
       if (reverseReason.trim().length < 3) {
-        throw new Error("Reversal reason (minimum 3 characters) is mandatory.");
+        throw new Error(t("adminOps.payments.reasonRequired"));
       }
       return paymentsService.reverse(reversing.id, reverseReason.trim(), reverseIdempotencyKey);
     },
     onSuccess: (res) => {
-      toast.success(`Payment ${res.payment.paymentCode} reversed and ledger offset posted.`);
+      toast.success(t("adminOps.payments.reversed", { code: res.payment.paymentCode }));
       setReversing(null);
       setReverseReason("");
       setReverseIdempotencyKey("");
@@ -94,7 +94,7 @@ export default function AdminPaymentsPage() {
     () => [
       {
         accessorKey: "paymentCode",
-        header: () => "Payment Code",
+        header: () => t("adminOps.payments.paymentCode"),
         cell: ({ row }) => (
           <div>
             <span className="font-mono font-semibold text-xs block">{row.original.paymentCode}</span>
@@ -125,7 +125,7 @@ export default function AdminPaymentsPage() {
         header: () => t("common.method"),
         cell: ({ row }) => (
           <div>
-            <span className="text-xs">{row.original.paymentMethod}</span>
+            <span className="text-xs">{t(`methods.${row.original.paymentMethod}`)}</span>
             {row.original.referenceNumber && (
               <span className="block text-[10px] font-mono text-[var(--text-secondary)]">
                 {row.original.referenceNumber}
@@ -146,7 +146,7 @@ export default function AdminPaymentsPage() {
         cell: ({ row }) => (
           <div className="flex items-center gap-1.5 whitespace-nowrap">
             <Button size="sm" variant="outline" onClick={() => setDetailPaymentId(row.original.id)}>
-              <Eye className="h-3.5 w-3.5" /> Details
+              <Eye className="h-3.5 w-3.5" /> {t("common.details")}
             </Button>
             {row.original.status === "CONFIRMED" && (
               <Button
@@ -158,7 +158,7 @@ export default function AdminPaymentsPage() {
                   setReverseIdempotencyKey(generateIdempotencyKey("rev"));
                 }}
               >
-                <RotateCcw className="h-3.5 w-3.5" /> Reverse
+                <RotateCcw className="h-3.5 w-3.5" /> {t("pages.reverse")}
               </Button>
             )}
           </div>
@@ -188,7 +188,7 @@ export default function AdminPaymentsPage() {
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              placeholder="Search code / reference..."
+              placeholder={t("adminOps.payments.searchPlaceholder")}
               className="w-48"
             />
             <Select
@@ -199,7 +199,7 @@ export default function AdminPaymentsPage() {
               }}
               className="w-48"
             >
-              <option value="ALL">All Groups</option>
+              <option value="ALL">{t("adminOps.payments.allGroups")}</option>
               {(groupsQuery.data?.data ?? []).map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.groupCode} — {g.name}
@@ -214,9 +214,9 @@ export default function AdminPaymentsPage() {
               }}
               className="w-40"
             >
-              <option value="ALL">All Statuses</option>
-              <option value="CONFIRMED">CONFIRMED</option>
-              <option value="REVERSED">REVERSED</option>
+              <option value="ALL">{t("adminOps.payments.allStatuses")}</option>
+              <option value="CONFIRMED">{t("status.CONFIRMED")}</option>
+              <option value="REVERSED">{t("status.REVERSED")}</option>
             </Select>
             <Select
               value={methodFilter}
@@ -226,15 +226,15 @@ export default function AdminPaymentsPage() {
               }}
               className="w-36"
             >
-              <option value="ALL">All Methods</option>
-              <option value="CASH">CASH</option>
-              <option value="UPI">UPI</option>
-              <option value="BANK_TRANSFER">BANK TRANSFER</option>
+              <option value="ALL">{t("adminOps.payments.allMethods")}</option>
+              <option value="CASH">{t("methods.CASH")}</option>
+              <option value="UPI">{t("methods.UPI")}</option>
+              <option value="BANK_TRANSFER">{t("methods.BANK_TRANSFER")}</option>
             </Select>
           </div>
           <Link href="/admin/payments/record">
             <Button>
-              <Plus className="h-4 w-4" /> Record Payment
+              <Plus className="h-4 w-4" /> {t("adminOps.payments.recordPayment")}
             </Button>
           </Link>
         </div>
@@ -245,8 +245,8 @@ export default function AdminPaymentsPage() {
           <LoadingState rows={6} />
         ) : payments.length === 0 ? (
           <EmptyState
-            title="No payments found"
-            description="No payment transactions match your filters."
+            title={t("adminOps.payments.emptyTitle")}
+            description={t("adminOps.payments.emptyDescription")}
             icon={History}
           />
         ) : (
@@ -260,10 +260,10 @@ export default function AdminPaymentsPage() {
         {meta && meta.totalPages > 1 && (
           <div className="flex items-center justify-end gap-2 text-xs">
             <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-              Prev
+              {t("common.prev")}
             </Button>
             <span>
-              Page {meta.page} / {meta.totalPages}
+              {t("common.pageOf", { page: meta.page, total: meta.totalPages })}
             </span>
             <Button
               size="sm"
@@ -271,7 +271,7 @@ export default function AdminPaymentsPage() {
               disabled={page >= meta.totalPages}
               onClick={() => setPage((p) => p + 1)}
             >
-              Next
+              {t("common.next")}
             </Button>
           </div>
         )}
@@ -281,7 +281,7 @@ export default function AdminPaymentsPage() {
       <Modal
         open={Boolean(detailPaymentId)}
         onClose={() => setDetailPaymentId(null)}
-        title="Payment & Allocation Details"
+        title={t("adminOps.payments.modalTitle")}
       >
         {detailQuery.isLoading ? (
           <LoadingState rows={3} />
@@ -291,25 +291,25 @@ export default function AdminPaymentsPage() {
           <div className="space-y-3 text-xs">
             <div className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-canvas)] p-3 space-y-1">
               <p>
-                Code: <strong className="font-mono">{detailQuery.data.paymentCode}</strong> •{" "}
+                {t("adminOps.payments.code")}: <strong className="font-mono">{detailQuery.data.paymentCode}</strong> •{" "}
                 <StatusBadge status={detailQuery.data.status} />
               </p>
               <p>
-                Amount: <strong>{formatPaiseToINR(detailQuery.data.receivedAmountPaise)}</strong> •{" "}
-                {detailQuery.data.paymentMethod} ({formatDateDDMMYYYY(detailQuery.data.paymentDate)})
+                {t("common.amount")}: <strong>{formatPaiseToINR(detailQuery.data.receivedAmountPaise)}</strong> •{" "}
+                {t(`methods.${detailQuery.data.paymentMethod}`)} ({formatDateDDMMYYYY(detailQuery.data.paymentDate)})
               </p>
               {detailQuery.data.reversalReason && (
-                <p className="text-[#DC2626]">Reversal Reason: {detailQuery.data.reversalReason}</p>
+                <p className="text-[#DC2626]">{t("adminOps.payments.reversalReason")}: {detailQuery.data.reversalReason}</p>
               )}
             </div>
-            <p className="font-semibold">Obligation Allocations ({detailQuery.data.allocations.length})</p>
+            <p className="font-semibold">{t("adminOps.payments.allocations", { count: detailQuery.data.allocations.length })}</p>
             <div className="divide-y divide-[var(--border-soft)] rounded-xl border border-[var(--border-soft)]">
               {detailQuery.data.allocations.map((a) => (
                 <div key={a.id} className="px-3 py-2 flex justify-between">
                   <span className="font-mono">{a.obligationId}</span>
                   <span className="font-bold tabular-nums">
                     {formatPaiseToINR(a.allocatedAmountPaise)}
-                    {a.isReversed ? " (REVERSED)" : ""}
+                    {a.isReversed ? ` (${t("status.REVERSED")})` : ""}
                   </span>
                 </div>
               ))}
@@ -323,29 +323,29 @@ export default function AdminPaymentsPage() {
         open={Boolean(reversing)}
         onClose={() => setReversing(null)}
         onConfirm={() => reverseMutation.mutate()}
-        title="Reverse Verified Payment"
-        description="Reversing creates a contra-entry in the ledger, restores member obligation dues, and marks the associated receipt REVERSED. Original payment records are preserved immutably."
+        title={t("adminOps.payments.reverseTitle")}
+        description={t("adminOps.payments.reverseDescription")}
         details={
           reversing
             ? [
-                { label: "Payment Code", value: reversing.paymentCode },
-                { label: "Amount", value: formatPaiseToINR(reversing.receivedAmountPaise) },
-                { label: "Idempotency Key", value: reverseIdempotencyKey },
+                { label: t("adminOps.payments.paymentCode"), value: reversing.paymentCode },
+                { label: t("common.amount"), value: formatPaiseToINR(reversing.receivedAmountPaise) },
+                { label: t("adminOps.payments.idempotencyKey"), value: reverseIdempotencyKey },
               ]
             : undefined
         }
         confirmVariant="danger"
-        confirmLabel="Post Reversal"
+        confirmLabel={t("adminOps.payments.postReversal")}
         loading={reverseMutation.isPending}
       >
         <div>
           <Label htmlFor="rev-reason" required>
-            Mandatory Reversal Reason
+            {t("adminOps.payments.mandatoryReason")}
           </Label>
           <Input
             id="rev-reason"
             required
-            placeholder="e.g. Cheque bounced / Duplicate entry"
+            placeholder={t("adminOps.payments.reasonPlaceholder")}
             value={reverseReason}
             onChange={(e) => setReverseReason(e.target.value)}
           />

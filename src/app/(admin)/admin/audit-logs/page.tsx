@@ -54,7 +54,7 @@ export default function AdminAuditLogsPage() {
                 setActionFilter(e.target.value);
                 setPage(1);
               }}
-              placeholder="Action (e.g. PAYMENT_CREATED)"
+              placeholder={t("adminCore.auditLogs.actionPlaceholder")}
               className="pl-9"
             />
           </div>
@@ -64,7 +64,7 @@ export default function AdminAuditLogsPage() {
               setEntityTypeFilter(e.target.value);
               setPage(1);
             }}
-            placeholder="Entity Type (e.g. PAYMENT)"
+            placeholder={t("adminCore.auditLogs.entityPlaceholder")}
             className="w-full sm:w-48"
           />
           <Input
@@ -93,8 +93,8 @@ export default function AdminAuditLogsPage() {
           <LoadingState rows={5} />
         ) : logs.length === 0 ? (
           <EmptyState
-            title="No audit events found"
-            description="Immutable financial audit log records appear here whenever mutations occur."
+            title={t("adminCore.auditLogs.emptyTitle")}
+            description={t("adminCore.auditLogs.emptyDesc")}
             icon={ClipboardList}
           />
         ) : (
@@ -102,7 +102,7 @@ export default function AdminAuditLogsPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <ClipboardList className="h-4 w-4 text-[#166534]" />
-                <span>Immutable Financial Audit Trail ({meta?.total ?? logs.length})</span>
+                <span>{t("adminCore.auditLogs.trailTitle", { count: String(meta?.total ?? logs.length) })}</span>
               </CardTitle>
             </CardHeader>
             <CardContent className="divide-y divide-[var(--border-soft)] p-0">
@@ -122,8 +122,8 @@ export default function AdminAuditLogsPage() {
                     </span>
                   </div>
                   <p className="text-[11px] text-[var(--text-secondary)]">
-                    Actor: {log.actorUserId} ({log.actorRole ?? "SYSTEM"})
-                    {log.reason ? ` • Reason: ${log.reason}` : ""}
+                    {t("adminCore.auditLogs.actor")}: {log.actorUserId} ({log.actorRole ?? t("adminCore.auditLogs.system")})
+                    {log.reason ? ` • ${t("adminCore.auditLogs.reason")}: ${log.reason}` : ""}
                   </p>
                 </div>
               ))}
@@ -134,10 +134,10 @@ export default function AdminAuditLogsPage() {
         {meta && meta.totalPages > 1 && (
           <div className="flex items-center justify-end gap-2 text-xs">
             <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-              Prev
+              {t("common.prev")}
             </Button>
             <span>
-              Page {meta.page} / {meta.totalPages}
+              {t("common.pageOf", { page: String(meta.page), total: String(meta.totalPages) })}
             </span>
             <Button
               size="sm"
@@ -145,7 +145,7 @@ export default function AdminAuditLogsPage() {
               disabled={page >= meta.totalPages}
               onClick={() => setPage((p) => p + 1)}
             >
-              Next
+              {t("common.next")}
             </Button>
           </div>
         )}

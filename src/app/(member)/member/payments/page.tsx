@@ -15,7 +15,8 @@ import { useAppPreferences } from "@/i18n/I18nContext";
 import { formatDateDDMMYYYY, formatPaiseToINR } from "@/lib/format";
 
 export default function MemberPaymentsPage() {
-  const { t } = useAppPreferences();
+  const { t, hasKey } = useAppPreferences();
+  const methodLabel = (m: string) => (hasKey(`methods.${m}`) ? t(`methods.${m}`) : m);
 
   const regularPaymentsQuery = useQuery({
     queryKey: queryKeys.payments.me({ limit: 50 }),
@@ -50,8 +51,8 @@ export default function MemberPaymentsPage() {
         ) : regularPaymentsQuery.isError || fundPaymentsQuery.isError ? null : regRows.length === 0 &&
           fundRows.length === 0 ? (
           <EmptyState
-            title="No recorded payments yet"
-            description="Your verified contribution and Fund Chit savings payments appear here."
+            title={t("memberPages.payments.emptyTitle")}
+            description={t("memberPages.payments.emptyDesc")}
             icon={CreditCard}
           />
         ) : (
@@ -59,7 +60,7 @@ export default function MemberPaymentsPage() {
             {regRows.length > 0 && (
               <Card>
                 <CardHeader>
-                  <CardTitle>Regular Chit Payments ({regRows.length})</CardTitle>
+                  <CardTitle>{t("memberPages.payments.regularHeading", { count: regRows.length })}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2.5">
                   {regRows.map((p) => (
@@ -70,8 +71,8 @@ export default function MemberPaymentsPage() {
                       <div className="space-y-0.5 text-xs">
                         <p className="font-mono font-semibold text-[#166534]">{p.paymentCode}</p>
                         <p className="text-[var(--text-secondary)]">
-                          {formatDateDDMMYYYY(p.paymentDate)} • {p.paymentMethod}
-                          {p.referenceNumber ? ` • Ref ${p.referenceNumber}` : ""}
+                          {formatDateDDMMYYYY(p.paymentDate)} • {methodLabel(p.paymentMethod)}
+                          {p.referenceNumber ? t("memberPages.payments.ref", { ref: p.referenceNumber }) : ""}
                         </p>
                       </div>
                       <div className="flex items-center gap-2.5">
@@ -81,7 +82,7 @@ export default function MemberPaymentsPage() {
                         <StatusBadge status={p.status} />
                         <Link href="/member/receipts">
                           <Button size="sm" variant="outline">
-                            <Download className="h-3.5 w-3.5" /> Receipts
+                            <Download className="h-3.5 w-3.5" /> {t("memberPages.payments.receipts")}
                           </Button>
                         </Link>
                       </div>
@@ -94,7 +95,7 @@ export default function MemberPaymentsPage() {
             {fundRows.length > 0 && (
               <Card>
                 <CardHeader>
-                  <CardTitle>Fund Chit Savings Payments ({fundRows.length})</CardTitle>
+                  <CardTitle>{t("memberPages.payments.fundHeading", { count: fundRows.length })}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2.5">
                   {fundRows.map((fp) => (
@@ -105,7 +106,7 @@ export default function MemberPaymentsPage() {
                       <div className="space-y-0.5 text-xs">
                         <p className="font-mono font-semibold text-[#166534]">{fp.paymentCode}</p>
                         <p className="text-[var(--text-secondary)]">
-                          {formatDateDDMMYYYY(fp.paymentDate)} • {fp.paymentMethod} ({fp.allocationMethod})
+                          {formatDateDDMMYYYY(fp.paymentDate)} • {methodLabel(fp.paymentMethod)} ({fp.allocationMethod})
                         </p>
                       </div>
                       <div className="flex items-center gap-2.5">
@@ -115,7 +116,7 @@ export default function MemberPaymentsPage() {
                         <StatusBadge status={fp.status} />
                         <Link href={`/member/receipts?id=${fp.receiptId}`}>
                           <Button size="sm" variant="outline">
-                            <Download className="h-3.5 w-3.5" /> Receipt
+                            <Download className="h-3.5 w-3.5" /> {t("memberPages.payments.receipt")}
                           </Button>
                         </Link>
                       </div>

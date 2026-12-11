@@ -8,6 +8,7 @@ import { Download, FileText, Printer } from "lucide-react";
 import { EmptyState, ErrorState, LoadingState } from "@/components/common/CommonUi";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
+import { useAppPreferences } from "@/i18n/I18nContext";
 import { receiptsService } from "@/services/receipts.service";
 import { getErrorMessage } from "@/services/api-client";
 import { queryKeys } from "@/hooks/queries/query-keys";
@@ -20,6 +21,7 @@ import type {
 } from "@/types/backend";
 
 export function ReceiptWorkspace({ scope }: { scope: "admin" | "member" }) {
+  const { t } = useAppPreferences();
   const searchParams = useSearchParams();
   const requestedId = searchParams.get("id");
 
@@ -96,9 +98,9 @@ export function ReceiptWorkspace({ scope }: { scope: "admin" | "member" }) {
         theme,
       });
       triggerBlobDownload(file.blob, file.filename);
-      toast.success(`Downloaded ${file.filename}`);
+      toast.success(t("shared.receipts.downloaded", { filename: file.filename }));
     } catch (err) {
-      toast.error(getErrorMessage(err, "Unable to generate receipt PDF."));
+      toast.error(getErrorMessage(err, t("shared.receipts.pdfFailed")));
     } finally {
       setDownloadingPdf(false);
     }
@@ -108,7 +110,7 @@ export function ReceiptWorkspace({ scope }: { scope: "admin" | "member" }) {
     if (!previewHtml) return;
     const printWin = window.open("", "_blank", "noopener,noreferrer");
     if (!printWin) {
-      toast.error("Pop-up blocked. Please allow pop-ups to print or download PDF instead.");
+      toast.error(t("shared.receipts.popupBlocked"));
       return;
     }
     printWin.document.open();
@@ -124,7 +126,7 @@ export function ReceiptWorkspace({ scope }: { scope: "admin" | "member" }) {
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search receipt number or ref..."
+          placeholder={t("shared.receipts.searchPlaceholder")}
           className="w-full sm:w-64"
         />
 
@@ -133,16 +135,16 @@ export function ReceiptWorkspace({ scope }: { scope: "admin" | "member" }) {
             value={language}
             onChange={(e) => setLanguage(e.target.value as ReceiptLanguage)}
             className="w-32"
-            aria-label="Receipt Language"
+            aria-label={t("shared.receipts.languageLabel")}
           >
-            <option value="en">English</option>
-            <option value="ta">தமிழ் (Tamil)</option>
+            <option value="en">{t("common.english")}</option>
+            <option value="ta">{t("common.tamil")}</option>
           </Select>
           <Select
             value={paperSize}
             onChange={(e) => setPaperSize(e.target.value as ReceiptPaperSize)}
             className="w-28"
-            aria-label="Paper Size"
+            aria-label={t("shared.receipts.paperSize")}
           >
             <option value="A5">A5</option>
             <option value="A4">A4</option>
@@ -151,10 +153,10 @@ export function ReceiptWorkspace({ scope }: { scope: "admin" | "member" }) {
             value={theme}
             onChange={(e) => setTheme(e.target.value as ReceiptTheme)}
             className="w-36"
-            aria-label="Theme"
+            aria-label={t("shared.receipts.theme")}
           >
-            <option value="color">Color Theme</option>
-            <option value="monochrome">Monochrome</option>
+            <option value="color">{t("shared.receipts.themeColor")}</option>
+            <option value="monochrome">{t("shared.receipts.themeMono")}</option>
           </Select>
           <Button
             size="sm"
@@ -162,7 +164,7 @@ export function ReceiptWorkspace({ scope }: { scope: "admin" | "member" }) {
             disabled={!previewHtml || loadingPreview}
             onClick={handlePrint}
           >
-            <Printer className="h-4 w-4" /> Print
+            <Printer className="h-4 w-4" /> {t("common.print")}
           </Button>
           <Button
             size="sm"
@@ -170,7 +172,7 @@ export function ReceiptWorkspace({ scope }: { scope: "admin" | "member" }) {
             onClick={() => void handleDownloadPdf()}
           >
             <Download className="h-4 w-4" />
-            {downloadingPdf ? "Generating PDF..." : "Download PDF"}
+            {downloadingPdf ? t("shared.receipts.generatingPdf") : t("shared.receipts.downloadPdf")}
           </Button>
         </div>
       </div>
@@ -181,8 +183,8 @@ export function ReceiptWorkspace({ scope }: { scope: "admin" | "member" }) {
         <LoadingState rows={5} />
       ) : receipts.length === 0 ? (
         <EmptyState
-          title="No receipts found"
-          description="Receipts and disbursement vouchers appear here automatically after verified transactions."
+          title={t("shared.receipts.emptyTitle")}
+          description={t("shared.receipts.emptyDesc")}
           icon={FileText}
         />
       ) : (
@@ -190,7 +192,7 @@ export function ReceiptWorkspace({ scope }: { scope: "admin" | "member" }) {
           <div className="no-print lg:col-span-5">
             <Card>
               <CardHeader>
-                <CardTitle>Issued Receipts ({receipts.length})</CardTitle>
+                <CardTitle>{t("shared.receipts.issued", { count: receipts.length })}</CardTitle>
               </CardHeader>
               <CardContent className="divide-y divide-[var(--border-soft)] p-0 max-h-[640px] overflow-y-auto">
                 {receipts.map((r) => (
@@ -227,7 +229,7 @@ export function ReceiptWorkspace({ scope }: { scope: "admin" | "member" }) {
             <Card>
               <CardHeader>
                 <CardTitle>
-                  Official Backend Document Preview ({activeReceipt?.receiptNumber ?? ""})
+                  {t("shared.receipts.previewTitle", { number: activeReceipt?.receiptNumber ?? "" })}
                 </CardTitle>
               </CardHeader>
               <CardContent className="p-3">
@@ -235,14 +237,14 @@ export function ReceiptWorkspace({ scope }: { scope: "admin" | "member" }) {
                   <LoadingState rows={6} />
                 ) : previewHtml ? (
                   <iframe
-                    title={`Receipt preview ${activeReceipt?.receiptNumber ?? ""}`}
+                    title={t("shared.receipts.previewFrame", { number: activeReceipt?.receiptNumber ?? "" })}
                     srcDoc={previewHtml}
                     sandbox="allow-same-origin"
                     className="w-full h-[580px] rounded-xl border border-[var(--border-soft)] bg-white"
                   />
                 ) : (
                   <p className="text-xs text-[var(--text-secondary)] p-4">
-                    Select a receipt to load preview.
+                    {t("shared.receipts.selectPrompt")}
                   </p>
                 )}
               </CardContent>

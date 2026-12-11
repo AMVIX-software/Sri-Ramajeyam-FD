@@ -39,7 +39,7 @@ import type {
 } from "@/types/backend";
 
 export default function AdminDashboardPage() {
-  const { t } = useAppPreferences();
+  const { t, hasKey } = useAppPreferences();
   const { user } = useAuth();
 
   const [groupType, setGroupType] = useState<ReportGroupTypeFilter>("ALL");
@@ -99,27 +99,32 @@ export default function AdminDashboardPage() {
   const counts = actionItemsQuery.data?.summary?.counts;
   const loading = opSummaryQuery.isLoading || finSummaryQuery.isLoading;
 
+  const basisRaw = fin?.accountingBasis ?? "ACCRUAL_AND_CASH_SEPARATED";
+  const basisLabel = hasKey(`adminCore.dashboard.basisValues.${basisRaw}`)
+    ? t(`adminCore.dashboard.basisValues.${basisRaw}`)
+    : basisRaw.replace(/_/g, " ");
+
   const inflowPieItems = fin
     ? [
         {
-          name: "Regular Chit Collections",
+          name: t("adminCore.dashboard.inflow.regular"),
           valuePaise: fin.cashInflows.regularChitCollectionsPaise,
         },
         {
-          name: "Fund Chit Savings",
+          name: t("adminCore.dashboard.inflow.fundSavings"),
           valuePaise: fin.cashInflows.fundChitSavingsCollectionsPaise,
         },
         {
-          name: "Principal Repayments",
+          name: t("adminCore.dashboard.inflow.principal"),
           valuePaise: fin.cashInflows.principalRepaymentsReceivedPaise,
         },
         {
-          name: "Interest & Penalties",
+          name: t("adminCore.dashboard.inflow.interestPenalty"),
           valuePaise:
             fin.cashInflows.fundInterestCollectionsPaise + fin.cashInflows.penaltyCollectionsPaise,
         },
         {
-          name: "External Borrowing Receipts",
+          name: t("adminCore.dashboard.inflow.borrowing"),
           valuePaise: fin.cashInflows.externalBorrowingReceiptsPaise,
         },
       ]
@@ -135,14 +140,14 @@ export default function AdminDashboardPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 max-w-full">
             <h2 className="text-lg font-bold text-[var(--text-primary)]">
-              {t("dashboard.welcomeAdmin")}, {user?.name ?? "Administrator"}
+              {t("dashboard.welcomeAdmin")}, {user?.name ?? t("adminCore.dashboard.administrator")}
             </h2>
             <p className="text-xs text-[var(--text-secondary)] break-words">
-              As-Of Date (IST):{" "}
-              <strong>{fin?.period?.asOfDate ?? opSummaryQuery.data?.asOfDate ?? "Today"}</strong> •
-              Basis:{" "}
+              {t("adminCore.dashboard.asOfDate")}:{" "}
+              <strong>{fin?.period?.asOfDate ?? opSummaryQuery.data?.asOfDate ?? t("adminCore.dashboard.today")}</strong> •{" "}
+              {t("adminCore.dashboard.basis")}:{" "}
               <strong>
-                {(fin?.accountingBasis ?? "ACCRUAL_AND_CASH_SEPARATED").replace(/_/g, " ")}
+                {basisLabel}
               </strong>
             </p>
           </div>
@@ -152,19 +157,19 @@ export default function AdminDashboardPage() {
               value={groupType}
               onChange={(e) => setGroupType(e.target.value as ReportGroupTypeFilter)}
               className="w-40"
-              aria-label="Filter by group type"
+              aria-label={t("adminCore.dashboard.filters.groupType")}
             >
-              <option value="ALL">All Group Types</option>
-              <option value="FIXED_CHIT">Regular Chit Only</option>
-              <option value="FUND_CHIT">Fund Chit Only</option>
+              <option value="ALL">{t("adminCore.dashboard.filters.allGroupTypes")}</option>
+              <option value="FIXED_CHIT">{t("adminCore.dashboard.filters.regularOnly")}</option>
+              <option value="FUND_CHIT">{t("adminCore.dashboard.filters.fundOnly")}</option>
             </Select>
             <Select
               value={groupId}
               onChange={(e) => setGroupId(e.target.value)}
               className="w-48"
-              aria-label="Filter by group"
+              aria-label={t("adminCore.dashboard.filters.group")}
             >
-              <option value="ALL">All Groups</option>
+              <option value="ALL">{t("adminCore.dashboard.filters.allGroups")}</option>
               {(groupsQuery.data?.data ?? []).map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.groupCode} — {g.name}
@@ -175,25 +180,25 @@ export default function AdminDashboardPage() {
               value={datePreset}
               onChange={(e) => setDatePreset(e.target.value as DateRangePreset)}
               className="w-48"
-              aria-label="Date preset"
+              aria-label={t("adminCore.dashboard.filters.datePreset")}
             >
-              <option value="ALL_TIME">All Time</option>
-              <option value="TODAY">Today</option>
-              <option value="CURRENT_CALENDAR_MONTH">Current Month</option>
-              <option value="PREVIOUS_CALENDAR_MONTH">Previous Month</option>
-              <option value="CURRENT_FINANCIAL_YEAR">Current Indian FY</option>
-              <option value="PREVIOUS_FINANCIAL_YEAR">Previous Indian FY</option>
+              <option value="ALL_TIME">{t("adminCore.dashboard.filters.allTime")}</option>
+              <option value="TODAY">{t("adminCore.dashboard.filters.today")}</option>
+              <option value="CURRENT_CALENDAR_MONTH">{t("adminCore.dashboard.filters.currentMonth")}</option>
+              <option value="PREVIOUS_CALENDAR_MONTH">{t("adminCore.dashboard.filters.previousMonth")}</option>
+              <option value="CURRENT_FINANCIAL_YEAR">{t("adminCore.dashboard.filters.currentFy")}</option>
+              <option value="PREVIOUS_FINANCIAL_YEAR">{t("adminCore.dashboard.filters.previousFy")}</option>
             </Select>
             <Select
               value={granularity}
               onChange={(e) => setGranularity(e.target.value as TrendGranularity)}
               className="w-32"
-              aria-label="Chart granularity"
+              aria-label={t("adminCore.dashboard.filters.granularity")}
             >
-              <option value="MONTHLY">Monthly</option>
-              <option value="WEEKLY">Weekly</option>
-              <option value="DAILY">Daily</option>
-              <option value="YEARLY">Yearly</option>
+              <option value="MONTHLY">{t("adminCore.dashboard.filters.monthly")}</option>
+              <option value="WEEKLY">{t("adminCore.dashboard.filters.weekly")}</option>
+              <option value="DAILY">{t("adminCore.dashboard.filters.daily")}</option>
+              <option value="YEARLY">{t("adminCore.dashboard.filters.yearly")}</option>
             </Select>
           </div>
         </div>
@@ -220,38 +225,38 @@ export default function AdminDashboardPage() {
         {/* Row 1: Cash & Financial Liquidity (Strictly separated from Revenue/P&L) */}
         <div className="grid gap-3.5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
-            title="Actual Total Cash Balance"
+            title={t("adminCore.dashboard.cards.cashBalance")}
             value={formatPaiseToINR(fin?.actualTotalCashBalancePaise)}
-            subtitle={`Available: ${formatPaiseToINR(fin?.availableCashBalancePaise)} • Reserved: ${formatPaiseToINR(fin?.reservedFundsPaise)}`}
+            subtitle={t("adminCore.dashboard.cards.cashBalanceSub", { available: formatPaiseToINR(fin?.availableCashBalancePaise), reserved: formatPaiseToINR(fin?.reservedFundsPaise) })}
             icon={Wallet}
             tone="success"
             loading={loading}
             href="/admin/reports?tab=reports&reportType=cash-book"
           />
           <StatCard
-            title="Period Cash Inflows / Outflows"
+            title={t("adminCore.dashboard.cards.inOut")}
             value={formatPaiseToINR(fin?.cashInflows?.totalCashInflowsPaise)}
-            subtitle={`Outflows: ${formatPaiseToINR(fin?.cashOutflows?.totalCashOutflowsPaise)} • Today: ${formatPaiseToINR(fin?.todaysActualCollectionsPaise)}`}
+            subtitle={t("adminCore.dashboard.cards.inOutSub", { outflows: formatPaiseToINR(fin?.cashOutflows?.totalCashOutflowsPaise), today: formatPaiseToINR(fin?.todaysActualCollectionsPaise) })}
             icon={IndianRupee}
             loading={loading}
             href="/admin/reports?tab=reports&reportType=cash-flow"
           />
           <StatCard
-            title="Outstanding Member Dues & Principal"
+            title={t("adminCore.dashboard.cards.outstanding")}
             value={formatPaiseToINR(
               (fin?.outstandingPositionsAsOfCutoff?.outstandingMemberDuesPaise ?? 0) +
                 (fin?.outstandingPositionsAsOfCutoff?.outstandingMemberFundPrincipalPaise ?? 0),
             )}
-            subtitle={`Dues: ${formatPaiseToINR(fin?.outstandingPositionsAsOfCutoff?.outstandingMemberDuesPaise)} • Fund Prin: ${formatPaiseToINR(fin?.outstandingPositionsAsOfCutoff?.outstandingMemberFundPrincipalPaise)}`}
+            subtitle={t("adminCore.dashboard.cards.outstandingSub", { dues: formatPaiseToINR(fin?.outstandingPositionsAsOfCutoff?.outstandingMemberDuesPaise), principal: formatPaiseToINR(fin?.outstandingPositionsAsOfCutoff?.outstandingMemberFundPrincipalPaise) })}
             icon={AlertCircle}
             tone="warning"
             loading={loading}
             href="/admin/reports?tab=reports&reportType=outstanding-dues"
           />
           <StatCard
-            title="Management Profit / Loss (Accrual)"
+            title={t("adminCore.dashboard.cards.pnl")}
             value={formatPaiseToINR(fin?.profitAndLossSummary?.profitOrLossPaise)}
-            subtitle={`Int+Pen: ${formatPaiseToINR((fin?.profitAndLossSummary?.recognizedInterestIncomePaise ?? 0) + (fin?.profitAndLossSummary?.recognizedPenaltyIncomePaise ?? 0))} • Exp+Ben: ${formatPaiseToINR((fin?.profitAndLossSummary?.borrowingInterestExpensePaise ?? 0) + (fin?.profitAndLossSummary?.groupExpensesPaise ?? 0) + (fin?.profitAndLossSummary?.recognizedMemberBenefitsPaise ?? 0))}`}
+            subtitle={t("adminCore.dashboard.cards.pnlSub", { income: formatPaiseToINR((fin?.profitAndLossSummary?.recognizedInterestIncomePaise ?? 0) + (fin?.profitAndLossSummary?.recognizedPenaltyIncomePaise ?? 0)), expenses: formatPaiseToINR((fin?.profitAndLossSummary?.borrowingInterestExpensePaise ?? 0) + (fin?.profitAndLossSummary?.groupExpensesPaise ?? 0) + (fin?.profitAndLossSummary?.recognizedMemberBenefitsPaise ?? 0)) })}
             icon={FileText}
             tone="gold"
             loading={loading}
@@ -262,27 +267,27 @@ export default function AdminDashboardPage() {
         {/* Row 2: Operational & Liability Summary */}
         <div className="grid gap-3.5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard
-            title="Distinct Enrolled / Total Members"
+            title={t("adminCore.dashboard.cards.members")}
             value={`${op?.totalDistinctEnrolledMembers ?? 0} / ${op?.totalRegisteredMembers ?? 0}`}
-            subtitle={`${op?.totalEnrollments ?? 0} total enrollments (${op?.activeEnrollments ?? 0} active)`}
+            subtitle={t("adminCore.dashboard.cards.membersSub", { total: String(op?.totalEnrollments ?? 0), active: String(op?.activeEnrollments ?? 0) })}
             icon={Users}
             loading={loading}
             href="/admin/members"
           />
           <StatCard
-            title="Active Business Groups"
-            value={`${op?.activeRegularChitGroups ?? 0} Reg • ${op?.activeFundChitTerms ?? 0} Fund Terms`}
-            subtitle={`${op?.totalRegularChitGroups ?? 0} Reg total • ${op?.totalFundChitGroups ?? 0} Fund total`}
+            title={t("adminCore.dashboard.cards.groups")}
+            value={t("adminCore.dashboard.cards.groupsValue", { regular: String(op?.activeRegularChitGroups ?? 0), fund: String(op?.activeFundChitTerms ?? 0) })}
+            subtitle={t("adminCore.dashboard.cards.groupsSub", { regular: String(op?.totalRegularChitGroups ?? 0), fund: String(op?.totalFundChitGroups ?? 0) })}
             icon={Layers}
             loading={loading}
             href="/admin/groups"
           />
           <StatCard
-            title="External Borrowing Liabilities"
+            title={t("adminCore.dashboard.cards.borrowing")}
             value={formatPaiseToINR(
               fin?.outstandingPositionsAsOfCutoff?.outstandingExternalBorrowingPrincipalPaise,
             )}
-            subtitle={`Interest Payable: ${formatPaiseToINR(fin?.outstandingPositionsAsOfCutoff?.outstandingBorrowingInterestPaise)}`}
+            subtitle={t("adminCore.dashboard.cards.borrowingSub", { interest: formatPaiseToINR(fin?.outstandingPositionsAsOfCutoff?.outstandingBorrowingInterestPaise) })}
             icon={Landmark}
             tone={
               (fin?.outstandingPositionsAsOfCutoff?.outstandingExternalBorrowingPrincipalPaise ??
@@ -294,9 +299,9 @@ export default function AdminDashboardPage() {
             href="/admin/borrowings"
           />
           <StatCard
-            title="Pending Maturity & Payout Actions"
+            title={t("adminCore.dashboard.cards.pending")}
             value={(op?.pendingPayoutRequests ?? 0) + (op?.pendingMaturitySettlements ?? 0)}
-            subtitle={`Liabilities: ${formatPaiseToINR(fin?.outstandingPositionsAsOfCutoff?.pendingMaturityLiabilitiesPaise)}`}
+            subtitle={t("adminCore.dashboard.cards.pendingSub", { liabilities: formatPaiseToINR(fin?.outstandingPositionsAsOfCutoff?.pendingMaturityLiabilitiesPaise) })}
             icon={HandCoins}
             tone="gold"
             loading={loading}
@@ -310,10 +315,10 @@ export default function AdminDashboardPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <ShieldAlert className="h-4 w-4 text-[#D97706]" />
-                <span>Action Items Requiring Attention ({actionItemsQuery.data?.summary?.totalActionCount ?? 0})</span>
+                <span>{t("adminCore.dashboard.actionItems.title", { count: String(actionItemsQuery.data?.summary?.totalActionCount ?? 0) })}</span>
               </CardTitle>
               <Link href="/admin/notifications" className="text-xs text-[#166534] font-medium hover:underline">
-                View All Alerts →
+                {t("adminCore.dashboard.actionItems.viewAll")} →
               </Link>
             </CardHeader>
             <CardContent className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4 text-xs">
@@ -321,35 +326,34 @@ export default function AdminDashboardPage() {
                 href="/admin/collections"
                 className="rounded-xl border border-[var(--border-soft)] p-3 hover:bg-slate-50 dark:hover:bg-slate-800/40"
               >
-                <span className="text-[var(--text-secondary)] block">Overdue Regular Chit / Due Today</span>
+                <span className="text-[var(--text-secondary)] block">{t("adminCore.dashboard.actionItems.overdueRegular")}</span>
                 <strong className="text-sm">
-                  {counts.overdueRegularChitContributions} overdue • {counts.collectionsDueToday} due today
+                  {t("adminCore.dashboard.actionItems.overdueRegularValue", { overdue: String(counts.overdueRegularChitContributions), dueToday: String(counts.collectionsDueToday) })}
                 </strong>
               </Link>
               <Link
                 href="/admin/payouts"
                 className="rounded-xl border border-[var(--border-soft)] p-3 hover:bg-slate-50 dark:hover:bg-slate-800/40"
               >
-                <span className="text-[var(--text-secondary)] block">Payout Approvals & Awaiting Funds</span>
+                <span className="text-[var(--text-secondary)] block">{t("adminCore.dashboard.actionItems.payouts")}</span>
                 <strong className="text-sm">
-                  {counts.pendingPayoutApprovals} approvals • {counts.approvedPayoutsAwaitingFunds} awaiting
+                  {t("adminCore.dashboard.actionItems.payoutsValue", { approvals: String(counts.pendingPayoutApprovals), awaiting: String(counts.approvedPayoutsAwaitingFunds) })}
                 </strong>
               </Link>
               <Link
                 href="/admin/savings"
                 className="rounded-xl border border-[var(--border-soft)] p-3 hover:bg-slate-50 dark:hover:bg-slate-800/40"
               >
-                <span className="text-[var(--text-secondary)] block">Fund Chit Overdue & Reviews</span>
+                <span className="text-[var(--text-secondary)] block">{t("adminCore.dashboard.actionItems.fund")}</span>
                 <strong className="text-sm">
-                  {counts.overdueSavingsInstallments + counts.overdueFundInterest} overdue •{" "}
-                  {counts.pendingMaturitySettlements} settlements
+                  {t("adminCore.dashboard.actionItems.fundValue", { overdue: String(counts.overdueSavingsInstallments + counts.overdueFundInterest), settlements: String(counts.pendingMaturitySettlements) })}
                 </strong>
               </Link>
               <Link
                 href="/admin/reports?tab=reconciliation"
                 className="rounded-xl border border-[var(--border-soft)] p-3 hover:bg-slate-50 dark:hover:bg-slate-800/40"
               >
-                <span className="text-[var(--text-secondary)] block">Reconciliation Discrepancies</span>
+                <span className="text-[var(--text-secondary)] block">{t("adminCore.dashboard.actionItems.reconciliation")}</span>
                 <strong
                   className={
                     counts.financialReconciliationDiscrepancies > 0
@@ -357,7 +361,7 @@ export default function AdminDashboardPage() {
                       : "text-sm text-[#166534]"
                   }
                 >
-                  {counts.financialReconciliationDiscrepancies} issue(s)
+                  {t("adminCore.dashboard.actionItems.issues", { count: String(counts.financialReconciliationDiscrepancies) })}
                 </strong>
               </Link>
             </CardContent>
@@ -372,32 +376,32 @@ export default function AdminDashboardPage() {
           <CardContent className="flex flex-wrap gap-2.5">
             <Link href="/admin/payments/record">
               <Button size="sm">
-                <Plus className="h-4 w-4" /> Record Payment
+                <Plus className="h-4 w-4" /> {t("adminCore.dashboard.quick.recordPayment")}
               </Button>
             </Link>
             <Link href="/admin/members/new">
               <Button size="sm" variant="outline">
-                <UserPlus className="h-4 w-4" /> Add Member
+                <UserPlus className="h-4 w-4" /> {t("pages.addMember")}
               </Button>
             </Link>
             <Link href="/admin/groups/new">
               <Button size="sm" variant="outline">
-                <Layers className="h-4 w-4" /> Create Regular Group
+                <Layers className="h-4 w-4" /> {t("adminCore.dashboard.quick.createRegular")}
               </Button>
             </Link>
             <Link href="/admin/savings">
               <Button size="sm" variant="outline">
-                Fund Chit Workspace
+                {t("adminCore.dashboard.quick.fundWorkspace")}
               </Button>
             </Link>
             <Link href="/admin/borrowings">
               <Button size="sm" variant="outline">
-                Borrowings & Funding
+                {t("nav.borrowings")}
               </Button>
             </Link>
             <Link href="/admin/reports">
               <Button size="sm" variant="gold">
-                Financial Reports & Exports
+                {t("adminCore.dashboard.quick.reports")}
               </Button>
             </Link>
           </CardContent>
@@ -423,15 +427,15 @@ export default function AdminDashboardPage() {
         {/* Recent Ledger Transactions */}
         <Card>
           <CardHeader>
-            <CardTitle>Recent Posted Financial Ledger Entries</CardTitle>
+            <CardTitle>{t("adminCore.dashboard.recent.title")}</CardTitle>
             <Link href="/admin/reports?tab=reports&reportType=ledger" className="text-xs text-[#166534] font-medium hover:underline">
-              Full Ledger →
+              {t("adminCore.dashboard.recent.fullLedger")} →
             </Link>
           </CardHeader>
           <CardContent className="divide-y divide-[var(--border-soft)] p-0">
             {(recentTxQuery.data?.data ?? []).length === 0 ? (
               <div className="p-5 text-xs text-[var(--text-secondary)]">
-                No ledger transactions posted yet.
+                {t("adminCore.dashboard.recent.empty")}
               </div>
             ) : (
               (recentTxQuery.data?.data ?? []).map((tx) => (
@@ -443,7 +447,7 @@ export default function AdminDashboardPage() {
                     <span className="font-mono font-semibold text-[#166534]">
                       {String(tx.transactionCode)}
                     </span>{" "}
-                    • {String(tx.transactionType).replace(/_/g, " ")}
+                    • {hasKey(`adminCore.dashboard.txTypes.${String(tx.transactionType)}`) ? t(`adminCore.dashboard.txTypes.${String(tx.transactionType)}`) : String(tx.transactionType).replace(/_/g, " ")}
                     <span className="block text-[11px] text-[var(--text-secondary)]">
                       {String(tx.groupCode ?? "")} • {formatDateDDMMYYYY(String(tx.effectiveDate))}
                     </span>

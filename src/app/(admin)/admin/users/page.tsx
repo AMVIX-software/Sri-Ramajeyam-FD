@@ -62,9 +62,9 @@ export default function AdminUsersPage() {
   const createMutation = useMutation({
     mutationFn: async () => {
       const e164 = normalizeIndianPhoneToE164(newPhone);
-      if (!e164) throw new Error("Enter a valid 10-digit Indian mobile number.");
+      if (!e164) throw new Error(t("adminCore.users.errors.invalidMobile"));
       if (newPassword && (newPassword.length < 12 || newPassword.length > 72)) {
-        throw new Error("Optional initial password must be 12–72 characters.");
+        throw new Error(t("adminCore.users.errors.passwordLength"));
       }
       return usersService.create({
         name: newName.trim(),
@@ -74,7 +74,7 @@ export default function AdminUsersPage() {
       });
     },
     onSuccess: (created) => {
-      toast.success(`Member login user created for ${created.name}`);
+      toast.success(t("adminCore.users.toast.created", { name: created.name }));
       setCreateOpen(false);
       setNewName("");
       setNewPhone("");
@@ -87,14 +87,14 @@ export default function AdminUsersPage() {
 
   const updateMutation = useMutation({
     mutationFn: () => {
-      if (!editingUser) throw new Error("No user selected");
+      if (!editingUser) throw new Error(t("adminCore.users.errors.noUser"));
       return usersService.update(editingUser.id, {
         name: editName.trim(),
         email: editEmail.trim() || null,
       });
     },
     onSuccess: (updated) => {
-      toast.success(`Updated user ${updated.name}`);
+      toast.success(t("adminCore.users.toast.updated", { name: updated.name }));
       setEditingUser(null);
       void queryClient.invalidateQueries({ queryKey: queryKeys.users.all });
     },
@@ -107,7 +107,7 @@ export default function AdminUsersPage() {
       return usersService.updateStatus(target.id, next);
     },
     onSuccess: (updated) => {
-      toast.success(`${updated.name} marked ${updated.status}`);
+      toast.success(t("adminCore.users.toast.statusChanged", { name: updated.name, status: t(`status.${updated.status}`) }));
       setStatusTarget(null);
       void queryClient.invalidateQueries({ queryKey: queryKeys.users.all });
     },
@@ -134,7 +134,7 @@ export default function AdminUsersPage() {
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              placeholder="Search name or mobile..."
+              placeholder={t("adminCore.users.searchPlaceholder")}
               className="w-56"
             />
             <Select
@@ -145,9 +145,9 @@ export default function AdminUsersPage() {
               }}
               className="w-36"
             >
-              <option value="ALL">All Roles</option>
-              <option value="ADMIN">ADMIN</option>
-              <option value="MEMBER">MEMBER</option>
+              <option value="ALL">{t("adminCore.users.allRoles")}</option>
+              <option value="ADMIN">{t("adminCore.users.roles.ADMIN")}</option>
+              <option value="MEMBER">{t("adminCore.users.roles.MEMBER")}</option>
             </Select>
             <Select
               value={statusFilter}
@@ -157,13 +157,13 @@ export default function AdminUsersPage() {
               }}
               className="w-36"
             >
-              <option value="ALL">All Statuses</option>
-              <option value="ACTIVE">ACTIVE</option>
-              <option value="INACTIVE">INACTIVE</option>
+              <option value="ALL">{t("adminCore.users.allStatuses")}</option>
+              <option value="ACTIVE">{t("status.ACTIVE")}</option>
+              <option value="INACTIVE">{t("status.INACTIVE")}</option>
             </Select>
           </div>
           <Button onClick={() => setCreateOpen(true)}>
-            <UserPlus className="h-4 w-4" /> Create Member Login
+            <UserPlus className="h-4 w-4" /> {t("adminCore.users.createLogin")}
           </Button>
         </div>
 
@@ -173,8 +173,8 @@ export default function AdminUsersPage() {
           <LoadingState rows={5} />
         ) : users.length === 0 ? (
           <EmptyState
-            title="No users found"
-            description="No user accounts match the current filters."
+            title={t("adminCore.users.emptyTitle")}
+            description={t("adminCore.users.emptyDesc")}
             icon={Shield}
           />
         ) : (
@@ -182,19 +182,19 @@ export default function AdminUsersPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Shield className="h-4 w-4 text-[#166534]" />
-                <span>Authorized User Accounts ({meta?.total ?? users.length})</span>
+                <span>{t("adminCore.users.listTitle", { count: String(meta?.total ?? users.length) })}</span>
               </CardTitle>
             </CardHeader>
             <CardContent className="p-0 overflow-x-auto">
               <table className="w-full text-left text-xs sm:text-sm">
                 <thead>
                   <tr className="border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
-                    <th className="px-5 py-3">User</th>
-                    <th className="px-4 py-3">Mobile</th>
-                    <th className="px-4 py-3">Role</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Last Login</th>
-                    <th className="px-5 py-3 text-right">Actions</th>
+                    <th className="px-5 py-3">{t("adminCore.users.cols.user")}</th>
+                    <th className="px-4 py-3">{t("adminCore.users.cols.mobile")}</th>
+                    <th className="px-4 py-3">{t("adminCore.users.cols.role")}</th>
+                    <th className="px-4 py-3">{t("common.status")}</th>
+                    <th className="px-4 py-3">{t("adminCore.users.cols.lastLogin")}</th>
+                    <th className="px-5 py-3 text-right">{t("common.actions")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-soft)]">
@@ -203,13 +203,13 @@ export default function AdminUsersPage() {
                       <td className="px-5 py-3">
                         <span className="font-semibold block">{u.name}</span>
                         <span className="text-[11px] text-[var(--text-secondary)]">
-                          {u.email ?? "No email"}
+                          {u.email ?? t("adminCore.users.noEmail")}
                         </span>
                       </td>
                       <td className="px-4 py-3 tabular-nums font-mono text-xs">{u.phoneNumber}</td>
                       <td className="px-4 py-3">
                         <StatusBadge status={u.role === "ADMIN" ? "APPROVED" : "SCHEDULED"} />
-                        <span className="sr-only">{u.role}</span>
+                        <span className="sr-only">{t(`adminCore.users.roles.${u.role}`)}</span>
                       </td>
                       <td className="px-4 py-3">
                         <StatusBadge status={u.status} />
@@ -227,7 +227,7 @@ export default function AdminUsersPage() {
                             setEditEmail(u.email ?? "");
                           }}
                         >
-                          <Edit3 className="h-3.5 w-3.5" /> Edit
+                          <Edit3 className="h-3.5 w-3.5" /> {t("common.edit")}
                         </Button>
                         <Button
                           size="sm"
@@ -235,7 +235,7 @@ export default function AdminUsersPage() {
                           onClick={() => setStatusTarget(u)}
                         >
                           <Power className="h-3.5 w-3.5" />{" "}
-                          {u.status === "ACTIVE" ? "Deactivate" : "Activate"}
+                          {u.status === "ACTIVE" ? t("adminCore.users.deactivate") : t("adminCore.users.activate")}
                         </Button>
                       </td>
                     </tr>
@@ -254,10 +254,10 @@ export default function AdminUsersPage() {
               disabled={page <= 1}
               onClick={() => setPage((p) => p - 1)}
             >
-              Prev
+              {t("common.prev")}
             </Button>
             <span>
-              Page {meta.page} of {meta.totalPages}
+              {t("common.pageOf", { page: String(meta.page), total: String(meta.totalPages) })}
             </span>
             <Button
               size="sm"
@@ -265,7 +265,7 @@ export default function AdminUsersPage() {
               disabled={page >= meta.totalPages}
               onClick={() => setPage((p) => p + 1)}
             >
-              Next
+              {t("common.next")}
             </Button>
           </div>
         )}
@@ -275,8 +275,8 @@ export default function AdminUsersPage() {
       <Modal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        title="Create Member Login Account"
-        description="Creates a MEMBER login user with normalized E.164 mobile number. ADMIN creation via API is prohibited."
+        title={t("adminCore.users.create.title")}
+        description={t("adminCore.users.create.desc")}
       >
         <form
           onSubmit={(e) => {
@@ -287,7 +287,7 @@ export default function AdminUsersPage() {
         >
           <div>
             <Label htmlFor="new-user-name" required>
-              Full Name
+              {t("pages.fullName")}
             </Label>
             <Input
               id="new-user-name"
@@ -299,7 +299,7 @@ export default function AdminUsersPage() {
           </div>
           <div>
             <Label htmlFor="new-user-phone" required>
-              Mobile Number
+              {t("pages.mobile")}
             </Label>
             <Input
               id="new-user-phone"
@@ -310,7 +310,7 @@ export default function AdminUsersPage() {
             />
           </div>
           <div>
-            <Label htmlFor="new-user-email">Email (Optional)</Label>
+            <Label htmlFor="new-user-email">{t("adminCore.users.create.emailOptional")}</Label>
             <Input
               id="new-user-email"
               type="email"
@@ -319,21 +319,21 @@ export default function AdminUsersPage() {
             />
           </div>
           <div>
-            <Label htmlFor="new-user-pass">Initial Password (Optional, 12–72 chars)</Label>
+            <Label htmlFor="new-user-pass">{t("adminCore.users.create.passwordLabel")}</Label>
             <Input
               id="new-user-pass"
               type="password"
-              placeholder="Leave blank for OTP-only login"
+              placeholder={t("adminCore.users.create.passwordPlaceholder")}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
             />
           </div>
           <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
             <Button variant="outline" onClick={() => setCreateOpen(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={createMutation.isPending}>
-              {createMutation.isPending ? "Creating..." : "Create Account"}
+              {createMutation.isPending ? t("adminCore.users.create.creating") : t("adminCore.users.create.submit")}
             </Button>
           </div>
         </form>
@@ -343,7 +343,7 @@ export default function AdminUsersPage() {
       <Modal
         open={Boolean(editingUser)}
         onClose={() => setEditingUser(null)}
-        title="Edit User Profile"
+        title={t("adminCore.users.edit.title")}
       >
         <form
           onSubmit={(e) => {
@@ -354,7 +354,7 @@ export default function AdminUsersPage() {
         >
           <div>
             <Label htmlFor="edit-user-name" required>
-              Name
+              {t("adminCore.users.edit.name")}
             </Label>
             <Input
               id="edit-user-name"
@@ -365,7 +365,7 @@ export default function AdminUsersPage() {
             />
           </div>
           <div>
-            <Label htmlFor="edit-user-email">Email</Label>
+            <Label htmlFor="edit-user-email">{t("adminCore.users.edit.email")}</Label>
             <Input
               id="edit-user-email"
               type="email"
@@ -375,10 +375,10 @@ export default function AdminUsersPage() {
           </div>
           <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
             <Button variant="outline" onClick={() => setEditingUser(null)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={updateMutation.isPending}>
-              {updateMutation.isPending ? "Saving..." : "Save Changes"}
+              {updateMutation.isPending ? t("common.saving") : t("adminCore.users.edit.save")}
             </Button>
           </div>
         </form>
@@ -389,22 +389,22 @@ export default function AdminUsersPage() {
         open={Boolean(statusTarget)}
         onClose={() => setStatusTarget(null)}
         onConfirm={() => statusTarget && statusMutation.mutate(statusTarget)}
-        title={statusTarget?.status === "ACTIVE" ? "Deactivate User Account" : "Activate User Account"}
-        description="Deactivating a user revokes all active refresh sessions immediately."
+        title={statusTarget?.status === "ACTIVE" ? t("adminCore.users.confirm.deactivateTitle") : t("adminCore.users.confirm.activateTitle")}
+        description={t("adminCore.users.confirm.desc")}
         details={
           statusTarget
             ? [
-                { label: "User", value: statusTarget.name },
-                { label: "Role", value: statusTarget.role },
+                { label: t("adminCore.users.cols.user"), value: statusTarget.name },
+                { label: t("adminCore.users.cols.role"), value: t(`adminCore.users.roles.${statusTarget.role}`) },
                 {
-                  label: "Target Status",
-                  value: statusTarget.status === "ACTIVE" ? "INACTIVE" : "ACTIVE",
+                  label: t("adminCore.users.confirm.targetStatus"),
+                  value: statusTarget.status === "ACTIVE" ? t("status.INACTIVE") : t("status.ACTIVE"),
                 },
               ]
             : undefined
         }
         confirmVariant={statusTarget?.status === "ACTIVE" ? "danger" : "primary"}
-        confirmLabel={statusTarget?.status === "ACTIVE" ? "Deactivate" : "Activate"}
+        confirmLabel={statusTarget?.status === "ACTIVE" ? t("adminCore.users.deactivate") : t("adminCore.users.activate")}
         loading={statusMutation.isPending}
       />
     </AdminShell>

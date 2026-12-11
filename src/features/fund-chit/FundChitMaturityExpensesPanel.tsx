@@ -20,6 +20,7 @@ import {
 import { fundChitService } from "@/services/fund-chit.service";
 import { getErrorMessage } from "@/services/api-client";
 import { queryKeys } from "@/hooks/queries/query-keys";
+import { useAppPreferences } from "@/i18n/I18nContext";
 import {
   formatDateDDMMYYYY,
   formatPaiseToINR,
@@ -36,7 +37,11 @@ import type {
 } from "@/types/backend";
 
 export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
+  const { t, hasKey } = useAppPreferences();
   const queryClient = useQueryClient();
+  const statusLabel = (s: string) => (hasKey(`status.${s}`) ? t(`status.${s}`) : s);
+  const categoryLabel = (c: string) =>
+    hasKey(`fundChitAdmin.maturity.category.${c}`) ? t(`fundChitAdmin.maturity.category.${c}`) : c;
 
   const [benefitTarget, setBenefitTarget] = useState<SafeSavingsInterestCalculation | null>(null);
   const [benefitAmount, setBenefitAmount] = useState("");
@@ -104,7 +109,7 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
       return enrollments.length;
     },
     onSuccess: (count) => {
-      toast.success(`Calculated savings interest snapshots for ${count} enrollment(s).`);
+      toast.success(t("fundChitAdmin.maturity.interestCalculated", { count }));
       invalidate();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -112,9 +117,9 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
 
   const approveBenefitMut = useMutation({
     mutationFn: () => {
-      if (!benefitTarget) throw new Error("No calculation selected");
+      if (!benefitTarget) throw new Error(t("fundChitAdmin.maturity.errNoCalculation"));
       const paise = rupeesToPaise(benefitAmount);
-      if (paise === null || paise < 0) throw new Error("Invalid benefit amount");
+      if (paise === null || paise < 0) throw new Error(t("fundChitAdmin.maturity.errInvalidBenefit"));
       return fundChitService.approveIndividualBenefit({
         maturityCalculationId: benefitTarget.id,
         approvedBenefitPaise: paise,
@@ -124,7 +129,11 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
       });
     },
     onSuccess: (res) => {
-      toast.success(`Approved benefit ${formatPaiseToINR(res.approval.approvedBenefitPaise)}.`);
+      toast.success(
+        t("fundChitAdmin.maturity.benefitApproved", {
+          amount: formatPaiseToINR(res.approval.approvedBenefitPaise),
+        }),
+      );
       setBenefitTarget(null);
       setBenefitReason("");
       invalidate();
@@ -139,7 +148,7 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
         pendingSavingsSettlementMethod: method,
       }),
     onSuccess: () => {
-      toast.success("Maturity settlements generated from approved benefits & actual liabilities.");
+      toast.success(t("fundChitAdmin.maturity.settlementsGenerated"));
       invalidate();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -152,7 +161,7 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
         reviewNotes: "Reviewed and verified pending savings & deductions",
       }),
     onSuccess: () => {
-      toast.success("Settlement reviewed.");
+      toast.success(t("fundChitAdmin.maturity.settlementReviewed"));
       invalidate();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -161,7 +170,7 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
   const approveSetMut = useMutation({
     mutationFn: (id: string) => fundChitService.approveSettlement(id, "Approved for settlement"),
     onSuccess: () => {
-      toast.success("Settlement approved.");
+      toast.success(t("fundChitAdmin.maturity.settlementApproved"));
       invalidate();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -171,7 +180,7 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
     mutationFn: (id: string) =>
       fundChitService.applySettlementOffsets(id, generateIdempotencyKey("offset")),
     onSuccess: () => {
-      toast.success("Non-cash liability offsets posted (principal -> interest -> penalty).");
+      toast.success(t("fundChitAdmin.maturity.offsetsPosted"));
       invalidate();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -179,9 +188,9 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
 
   const paySetMut = useMutation({
     mutationFn: () => {
-      if (!paySetTarget) throw new Error("No settlement selected");
+      if (!paySetTarget) throw new Error(t("fundChitAdmin.maturity.errNoSettlement"));
       const paise = rupeesToPaise(paySetAmt);
-      if (!paise || paise <= 0) throw new Error("Enter positive amount");
+      if (!paise || paise <= 0) throw new Error(t("fundChitAdmin.maturity.errPositiveAmount"));
       return fundChitService.recordSettlementPayment(
         paySetTarget.id,
         {
@@ -193,7 +202,7 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
       );
     },
     onSuccess: () => {
-      toast.success("Maturity settlement payout recorded.");
+      toast.success(t("fundChitAdmin.maturity.payoutRecorded"));
       setPaySetTarget(null);
       setPaySetKey("");
       invalidate();
@@ -203,7 +212,7 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
 
   const approveExitMut = useMutation({
     mutationFn: () => {
-      if (!exitTarget) throw new Error("No request");
+      if (!exitTarget) throw new Error(t("fundChitAdmin.maturity.errNoRequest"));
       const paise = rupeesToPaise(exitInt) ?? 0;
       return fundChitService.approveEarlyExit(exitTarget.id, {
         approvedEarlyExitInterestPaise: paise,
@@ -211,7 +220,7 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
       });
     },
     onSuccess: () => {
-      toast.success("Early exit approved & settlement generated.");
+      toast.success(t("fundChitAdmin.maturity.earlyExitApproved"));
       setExitTarget(null);
       invalidate();
     },
@@ -221,7 +230,7 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
   const createExpMut = useMutation({
     mutationFn: () => {
       const paise = rupeesToPaise(expAmt);
-      if (!paise || paise <= 0) throw new Error("Invalid expense amount");
+      if (!paise || paise <= 0) throw new Error(t("fundChitAdmin.maturity.errInvalidExpense"));
       return fundChitService.createExpense({
         termId,
         expenseCategory: expCategory,
@@ -232,7 +241,7 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
       });
     },
     onSuccess: () => {
-      toast.success("Group expense recorded (PENDING approval).");
+      toast.success(t("fundChitAdmin.maturity.expenseRecorded"));
       setExpOpen(false);
       setExpDesc("");
       invalidate();
@@ -243,7 +252,7 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
   const approveExpMut = useMutation({
     mutationFn: (id: string) => fundChitService.approveExpense(id, "Approved"),
     onSuccess: () => {
-      toast.success("Expense approved.");
+      toast.success(t("fundChitAdmin.maturity.expenseApproved"));
       invalidate();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -253,7 +262,7 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
     mutationFn: (id: string) =>
       fundChitService.postExpense(id, generateIdempotencyKey("exp")),
     onSuccess: () => {
-      toast.success("Expense posted to ledger.");
+      toast.success(t("fundChitAdmin.maturity.expensePosted"));
       invalidate();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -263,7 +272,7 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
     return (
       <Card>
         <CardContent className="text-xs text-[var(--text-secondary)]">
-          Select a Fund Chit Term first.
+          {t("fundChitAdmin.maturity.selectTermFirst")}
         </CardContent>
       </Card>
     );
@@ -283,17 +292,17 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
           disabled={calcAllInterestMut.isPending}
           onClick={() => calcAllInterestMut.mutate()}
         >
-          1. Calculate Maximum Savings Interest
+          {t("fundChitAdmin.maturity.step1")}
         </Button>
         <Button
           size="sm"
           disabled={genMaturityMut.isPending}
           onClick={() => genMaturityMut.mutate("DEDUCT_UNPAID_SAVINGS")}
         >
-          2. Generate Maturity Settlements
+          {t("fundChitAdmin.maturity.step2")}
         </Button>
         <Button size="sm" variant="outline" onClick={() => setExpOpen(true)}>
-          <Plus className="h-4 w-4" /> Record Group Expense
+          <Plus className="h-4 w-4" /> {t("fundChitAdmin.maturity.recordExpense")}
         </Button>
       </div>
 
@@ -301,12 +310,12 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
       <Card>
         <CardHeader>
           <CardTitle>
-            Savings Interest Calculations & Benefit Approvals ({calcs.length})
+            {t("fundChitAdmin.maturity.calcTitle", { count: calcs.length })}
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-2.5 text-xs text-amber-900">
-            Maximum Calculated Savings Interest is an upper ceiling only — never guaranteed income. Approve individual benefits below before generating settlements.
+            {t("fundChitAdmin.maturity.calcDisclaimer")}
           </div>
           {savingsIntQuery.isLoading ? (
             <LoadingState rows={3} />
@@ -314,7 +323,9 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
             <ErrorState error={savingsIntQuery.error} />
           ) : calcs.length === 0 ? (
             <p className="text-xs text-[var(--text-secondary)]">
-              Click <strong>1. Calculate Maximum Savings Interest</strong> to evaluate enrollment cycle weights.
+              {t("fundChitAdmin.maturity.calcEmptyPrefix")}{" "}
+              <strong>{t("fundChitAdmin.maturity.step1")}</strong>{" "}
+              {t("fundChitAdmin.maturity.calcEmptySuffix")}
             </p>
           ) : (
             calcs.map((c) => (
@@ -325,8 +336,9 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
                 <div>
                   <span className="font-mono font-bold text-[#166534]">{c.calculationCode}</span>
                   <p className="text-[var(--text-secondary)] mt-0.5">
-                    Scheduled: {formatPaiseToINR(c.totalScheduledSavingsPaise)} • Paid:{" "}
-                    {formatPaiseToINR(c.totalPaidSavingsPaise)} • Max Calculated Interest (Non-Guaranteed):{" "}
+                    {t("fundChitAdmin.maturity.scheduled")} {formatPaiseToINR(c.totalScheduledSavingsPaise)} •{" "}
+                    {t("fundChitAdmin.maturity.paid")} {formatPaiseToINR(c.totalPaidSavingsPaise)} •{" "}
+                    {t("fundChitAdmin.maturity.maxInterest")}{" "}
                     <strong className="text-[#166534]">
                       {formatPaiseToINR(c.maximumCalculatedInterestPaise)}
                     </strong>
@@ -340,7 +352,7 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
                     setBenefitReason("Approved according to group net surplus & timely savings");
                   }}
                 >
-                  Approve Member Benefit
+                  {t("fundChitAdmin.maturity.approveBenefit")}
                 </Button>
               </div>
             ))
@@ -351,13 +363,13 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
       {/* Maturity & Early Exit Settlements */}
       <Card>
         <CardHeader>
-          <CardTitle>Maturity & Early Exit Settlements ({settlements.length})</CardTitle>
+          <CardTitle>{t("fundChitAdmin.maturity.settlementsTitle", { count: settlements.length })}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           {settlementsQuery.isLoading ? (
             <LoadingState rows={3} />
           ) : settlements.length === 0 ? (
-            <p className="text-xs text-[var(--text-secondary)]">No settlements generated yet.</p>
+            <p className="text-xs text-[var(--text-secondary)]">{t("fundChitAdmin.maturity.noSettlements")}</p>
           ) : (
             settlements.map((s) => (
               <div
@@ -368,22 +380,25 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono font-bold text-[#166534]">{s.settlementCode}</span>
                     <StatusBadge status={s.settlementStatus} />
-                    <span className="text-[var(--text-secondary)]">{s.settlementType}</span>
+                    <span className="text-[var(--text-secondary)]">{statusLabel(s.settlementType)}</span>
                   </div>
-                  <span>Offsets Posted: {s.offsetsPosted ? "Yes (Non-Cash)" : "No"}</span>
+                  <span>
+                    {t("fundChitAdmin.maturity.offsetsPostedLabel")}{" "}
+                    {s.offsetsPosted ? t("fundChitAdmin.maturity.yesNonCash") : t("common.no")}
+                  </span>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 bg-[var(--bg-canvas)] p-2.5 rounded-lg">
                   <div>
-                    <span className="text-[var(--text-secondary)] block">Gross Maturity</span>
+                    <span className="text-[var(--text-secondary)] block">{t("fundChitAdmin.maturity.grossMaturity")}</span>
                     <strong>{formatPaiseToINR(s.grossScheduledMaturityPaise)}</strong>
                   </div>
                   <div>
-                    <span className="text-[var(--text-secondary)] block">Savings Ded.</span>
+                    <span className="text-[var(--text-secondary)] block">{t("fundChitAdmin.maturity.savingsDed")}</span>
                     <strong>{formatPaiseToINR(s.savingsDeductionPaise)}</strong>
                   </div>
                   <div>
-                    <span className="text-[var(--text-secondary)] block">Fund / Pen Ded.</span>
+                    <span className="text-[var(--text-secondary)] block">{t("fundChitAdmin.maturity.fundPenDed")}</span>
                     <strong>
                       {formatPaiseToINR(
                         s.fundPrincipalDeductionPaise +
@@ -393,13 +408,13 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
                     </strong>
                   </div>
                   <div>
-                    <span className="text-[var(--text-secondary)] block">Net Payable</span>
+                    <span className="text-[var(--text-secondary)] block">{t("fundChitAdmin.maturity.netPayable")}</span>
                     <strong className="text-[#166534]">
                       {formatPaiseToINR(s.netMaturityPayablePaise)}
                     </strong>
                   </div>
                   <div>
-                    <span className="text-[var(--text-secondary)] block">Pending Cash</span>
+                    <span className="text-[var(--text-secondary)] block">{t("fundChitAdmin.maturity.pendingCash")}</span>
                     <strong className="text-[#D97706]">
                       {formatPaiseToINR(s.pendingSettlementPaise)}
                     </strong>
@@ -409,13 +424,13 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
                 <div className="flex flex-wrap gap-2">
                   {s.settlementStatus === "REVIEW_REQUIRED" && (
                     <Button size="sm" variant="outline" onClick={() => reviewSetMut.mutate(s)}>
-                      Complete Review
+                      {t("fundChitAdmin.maturity.completeReview")}
                     </Button>
                   )}
                   {(s.settlementStatus === "CALCULATION_PENDING" ||
                     s.settlementStatus === "REVIEW_REQUIRED") && (
                     <Button size="sm" onClick={() => approveSetMut.mutate(s.id)}>
-                      Approve Settlement
+                      {t("fundChitAdmin.maturity.approveSettlement")}
                     </Button>
                   )}
                   {s.settlementStatus === "APPROVED" && !s.offsetsPosted && (
@@ -424,7 +439,7 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
                       variant="gold"
                       onClick={() => applyOffsetsMut.mutate(s.id)}
                     >
-                      Post Non-Cash Offsets
+                      {t("fundChitAdmin.maturity.postOffsets")}
                     </Button>
                   )}
                   {(s.settlementStatus === "APPROVED" ||
@@ -439,7 +454,7 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
                           setPaySetKey(generateIdempotencyKey("fcsetpay"));
                         }}
                       >
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Record Settlement Payout
+                        <CheckCircle2 className="h-3.5 w-3.5" /> {t("fundChitAdmin.maturity.recordPayout")}
                       </Button>
                     )}
                 </div>
@@ -453,11 +468,11 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
       <div className="grid gap-5 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Early Exit Requests ({earlyExits.length})</CardTitle>
+            <CardTitle>{t("fundChitAdmin.maturity.earlyExitTitle", { count: earlyExits.length })}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-xs">
             {earlyExits.length === 0 ? (
-              <p className="text-[var(--text-secondary)]">No early exit requests.</p>
+              <p className="text-[var(--text-secondary)]">{t("fundChitAdmin.maturity.noEarlyExits")}</p>
             ) : (
               earlyExits.map((er) => (
                 <div
@@ -465,9 +480,9 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
                   className="rounded-xl border border-[var(--border-soft)] p-3 flex flex-wrap justify-between gap-2"
                 >
                   <div>
-                    <span className="font-mono font-semibold">{er.requestCode}</span> • Paid Savings{" "}
-                    {formatPaiseToINR(er.paidSavingsAtRequestPaise)} • Penalty{" "}
-                    {formatPaiseToINR(er.earlyExitPenaltyPaise)}
+                    <span className="font-mono font-semibold">{er.requestCode}</span> •{" "}
+                    {t("fundChitAdmin.maturity.paidSavings")} {formatPaiseToINR(er.paidSavingsAtRequestPaise)} •{" "}
+                    {t("fundChitAdmin.maturity.penalty")} {formatPaiseToINR(er.earlyExitPenaltyPaise)}
                     <div className="mt-1">
                       <StatusBadge status={er.status} />
                     </div>
@@ -481,7 +496,7 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
                         setExitRationale("Approved early exit per completed cycles");
                       }}
                     >
-                      Review Exit
+                      {t("fundChitAdmin.maturity.reviewExit")}
                     </Button>
                   )}
                 </div>
@@ -492,11 +507,11 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
 
         <Card>
           <CardHeader>
-            <CardTitle>Group Expenses ({expenses.length})</CardTitle>
+            <CardTitle>{t("fundChitAdmin.maturity.expensesTitle", { count: expenses.length })}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-xs">
             {expenses.length === 0 ? (
-              <p className="text-[var(--text-secondary)]">No group expenses logged for this term.</p>
+              <p className="text-[var(--text-secondary)]">{t("fundChitAdmin.maturity.noExpenses")}</p>
             ) : (
               expenses.map((ex) => (
                 <div
@@ -505,20 +520,23 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
                 >
                   <div>
                     <span className="font-mono font-semibold">{ex.expenseCode}</span> •{" "}
-                    {ex.expenseCategory} • {formatPaiseToINR(ex.expenseAmountPaise)} on{" "}
-                    {formatDateDDMMYYYY(ex.expenseDate)}
+                    {categoryLabel(ex.expenseCategory)} •{" "}
+                    {t("fundChitAdmin.maturity.expenseAmountOnDate", {
+                      amount: formatPaiseToINR(ex.expenseAmountPaise),
+                      date: formatDateDDMMYYYY(ex.expenseDate),
+                    })}
                     <p className="text-[11px] text-[var(--text-secondary)]">{ex.description}</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <StatusBadge status={ex.approvalStatus} />
                     {ex.approvalStatus === "PENDING" && (
                       <Button size="sm" variant="outline" onClick={() => approveExpMut.mutate(ex.id)}>
-                        Approve
+                        {t("fundChitAdmin.maturity.approve")}
                       </Button>
                     )}
                     {ex.approvalStatus === "APPROVED" && (
                       <Button size="sm" onClick={() => postExpMut.mutate(ex.id)}>
-                        Post Cash
+                        {t("fundChitAdmin.maturity.postCash")}
                       </Button>
                     )}
                   </div>
@@ -533,7 +551,7 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
       <Modal
         open={Boolean(benefitTarget)}
         onClose={() => setBenefitTarget(null)}
-        title="Approve Member Savings Benefit"
+        title={t("fundChitAdmin.maturity.benefitModalTitle")}
       >
         {benefitTarget && (
           <form
@@ -544,12 +562,12 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
             className="space-y-3 text-xs"
           >
             <p>
-              Max Calculated Ceiling:{" "}
+              {t("fundChitAdmin.maturity.maxCeiling")}{" "}
               <strong>{formatPaiseToINR(benefitTarget.maximumCalculatedInterestPaise)}</strong>
             </p>
             <div>
               <Label htmlFor="ba-amt" required>
-                Approved Benefit (₹, up to calculated maximum)
+                {t("fundChitAdmin.maturity.approvedBenefitLabel")}
               </Label>
               <Input
                 id="ba-amt"
@@ -561,7 +579,7 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
             </div>
             <div>
               <Label htmlFor="ba-reason" required>
-                Approval Rationale
+                {t("fundChitAdmin.maturity.approvalRationale")}
               </Label>
               <Input
                 id="ba-reason"
@@ -577,14 +595,14 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
                 checked={confirmShortfall}
                 onChange={(e) => setConfirmShortfall(e.target.checked)}
               />
-              <span>Confirm funding source if benefit exceeds distributable profit</span>
+              <span>{t("fundChitAdmin.maturity.confirmShortfall")}</span>
             </label>
             <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
               <Button variant="outline" onClick={() => setBenefitTarget(null)}>
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={approveBenefitMut.isPending}>
-                Save Benefit Approval
+                {t("fundChitAdmin.maturity.saveBenefit")}
               </Button>
             </div>
           </form>
@@ -596,23 +614,23 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
         open={Boolean(paySetTarget)}
         onClose={() => setPaySetTarget(null)}
         onConfirm={() => paySetMut.mutate()}
-        title="Record Maturity Settlement Cash Payout"
+        title={t("fundChitAdmin.maturity.payoutTitle")}
         details={
           paySetTarget
             ? [
-                { label: "Settlement", value: paySetTarget.settlementCode },
-                { label: "Pending Settlement Cash", value: formatPaiseToINR(paySetTarget.pendingSettlementPaise) },
-                { label: "Idempotency Key", value: paySetKey },
+                { label: t("fundChitAdmin.maturity.settlement"), value: paySetTarget.settlementCode },
+                { label: t("fundChitAdmin.maturity.pendingSettlementCash"), value: formatPaiseToINR(paySetTarget.pendingSettlementPaise) },
+                { label: t("fundChitAdmin.common.idempotencyKey"), value: paySetKey },
               ]
             : undefined
         }
-        confirmLabel="Post Settlement Cash Payout"
+        confirmLabel={t("fundChitAdmin.maturity.postPayout")}
         loading={paySetMut.isPending}
       >
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <Label htmlFor="ps-amt" required>
-              Cash Paid (₹)
+              {t("fundChitAdmin.maturity.cashPaid")}
             </Label>
             <Input
               id="ps-amt"
@@ -623,7 +641,7 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
           </div>
           <div>
             <Label htmlFor="ps-date" required>
-              Payment Date
+              {t("fundChitAdmin.maturity.paymentDate")}
             </Label>
             <Input
               id="ps-date"
@@ -639,7 +657,7 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
       <Modal
         open={Boolean(exitTarget)}
         onClose={() => setExitTarget(null)}
-        title={`Approve Early Exit — ${exitTarget?.requestCode ?? ""}`}
+        title={t("fundChitAdmin.maturity.exitModalTitle", { code: exitTarget?.requestCode ?? "" })}
       >
         {exitTarget && (
           <form
@@ -650,11 +668,11 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
             className="space-y-3 text-xs"
           >
             <p>
-              Cap: <strong>{formatPaiseToINR(exitTarget.completedPeriodInterestCapPaise)}</strong>
+              {t("fundChitAdmin.maturity.cap")} <strong>{formatPaiseToINR(exitTarget.completedPeriodInterestCapPaise)}</strong>
             </p>
             <div>
               <Label htmlFor="ee-int" required>
-                Approved Early Exit Interest (₹)
+                {t("fundChitAdmin.maturity.exitInterest")}
               </Label>
               <Input
                 id="ee-int"
@@ -666,7 +684,7 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
             </div>
             <div>
               <Label htmlFor="ee-rat" required>
-                Rationale
+                {t("fundChitAdmin.maturity.rationale")}
               </Label>
               <Input
                 id="ee-rat"
@@ -678,10 +696,10 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
             </div>
             <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
               <Button variant="outline" onClick={() => setExitTarget(null)}>
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={approveExitMut.isPending}>
-                Approve Early Exit
+                {t("fundChitAdmin.maturity.approveExit")}
               </Button>
             </div>
           </form>
@@ -689,7 +707,7 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
       </Modal>
 
       {/* Create Expense Modal */}
-      <Modal open={expOpen} onClose={() => setExpOpen(false)} title="Record Group Expense">
+      <Modal open={expOpen} onClose={() => setExpOpen(false)} title={t("fundChitAdmin.maturity.recordExpense")}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -699,48 +717,48 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
         >
           <div>
             <Label htmlFor="ex-cat" required>
-              Category
+              {t("fundChitAdmin.maturity.categoryLabel")}
             </Label>
             <Select
               id="ex-cat"
               value={expCategory}
               onChange={(e) => setExpCategory(e.target.value as FundChitExpenseCategory)}
             >
-              <option value="OPERATIONAL">OPERATIONAL</option>
-              <option value="ADMINISTRATIVE">ADMINISTRATIVE</option>
-              <option value="MEETING">MEETING</option>
-              <option value="STATIONERY">STATIONERY</option>
-              <option value="BANK_CHARGES">BANK_CHARGES</option>
-              <option value="LEGAL_COMPLIANCE">LEGAL_COMPLIANCE</option>
-              <option value="OTHER">OTHER</option>
+              <option value="OPERATIONAL">{categoryLabel("OPERATIONAL")}</option>
+              <option value="ADMINISTRATIVE">{categoryLabel("ADMINISTRATIVE")}</option>
+              <option value="MEETING">{categoryLabel("MEETING")}</option>
+              <option value="STATIONERY">{categoryLabel("STATIONERY")}</option>
+              <option value="BANK_CHARGES">{categoryLabel("BANK_CHARGES")}</option>
+              <option value="LEGAL_COMPLIANCE">{categoryLabel("LEGAL_COMPLIANCE")}</option>
+              <option value="OTHER">{categoryLabel("OTHER")}</option>
             </Select>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="ex-amt" required>
-                Amount (₹)
+                {t("fundChitAdmin.maturity.amountRupees")}
               </Label>
               <Input id="ex-amt" type="number" required value={expAmt} onChange={(e) => setExpAmt(e.target.value)} />
             </div>
             <div>
               <Label htmlFor="ex-date" required>
-                Date
+                {t("common.date")}
               </Label>
               <Input id="ex-date" type="date" required value={expDate} onChange={(e) => setExpDate(e.target.value)} />
             </div>
           </div>
           <div>
             <Label htmlFor="ex-desc" required>
-              Description
+              {t("fundChitAdmin.maturity.description")}
             </Label>
             <Input id="ex-desc" required minLength={3} value={expDesc} onChange={(e) => setExpDesc(e.target.value)} />
           </div>
           <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
             <Button variant="outline" onClick={() => setExpOpen(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={createExpMut.isPending}>
-              Create Expense
+              {t("fundChitAdmin.maturity.createExpense")}
             </Button>
           </div>
         </form>

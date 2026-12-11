@@ -9,7 +9,6 @@ import { useAppPreferences } from "@/i18n/I18nContext";
 
 export default function LandingPage() {
   const { locale, t } = useAppPreferences();
-  const isTa = locale === "ta";
 
   return (
     <PublicShell>
@@ -24,13 +23,13 @@ export default function LandingPage() {
 
             <div className="space-y-2">
               <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-[var(--text-primary)] leading-tight">
-                Sri Ramajeyam
+                {t("app.name")}
               </h1>
               <p className="text-lg sm:text-2xl font-semibold text-[#166534] dark:text-emerald-400">
-                ஸ்ரீ ராமஜெயம் சிறுசேமிப்பு சீட்டு
+                {t("app.tamilName")}
               </p>
               <p className="text-sm font-medium text-[#C9A227]">
-                {isTa ? t("app.taglineTa") : t("app.tagline")}
+                {locale === "ta" ? t("app.taglineTa") : t("app.tagline")}
               </p>
             </div>
 
@@ -60,7 +59,7 @@ export default function LandingPage() {
               <CardContent className="space-y-4">
                 <div className="flex items-center justify-between border-b border-[var(--border-soft)] pb-3">
                   <span className="text-xs font-semibold uppercase tracking-wider text-[#166534] dark:text-emerald-400">
-                    {isTa ? "தளத்தின் சிறப்பம்சங்கள்" : "Private Group Portal"}
+                    {t("shared.public.landing.portalTitle")}
                   </span>
                   <span className="rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[11px] font-semibold text-[#14532D]">
                     EN / தமிழ்
@@ -68,18 +67,10 @@ export default function LandingPage() {
                 </div>
                 <ul className="space-y-3 text-sm">
                   {[
-                    isTa
-                      ? "அழைப்பின் மூலம் மட்டுமே உறுப்பினர் கணக்குகள்"
-                      : "Invitation-only member accounts (no public sign-up)",
-                    isTa
-                      ? "மாதாந்திர சீட்டு மற்றும் அமாவாசை சேமிப்புப் பதிவுகள்"
-                      : "Structured monthly chit & Amavasai savings ledgers",
-                    isTa
-                      ? "ரொக்கம், UPI மற்றும் வங்கிப் பரிமாற்ற ரசீதுகள்"
-                      : "Verified payment tracking & printable bilingual receipts",
-                    isTa
-                      ? "முழுமையான தணிக்கை மற்றும் பாதுகாப்பான அணுகல்"
-                      : "Strict member data isolation & immutable audit trail",
+                    t("shared.public.landing.feature1"),
+                    t("shared.public.landing.feature2"),
+                    t("shared.public.landing.feature3"),
+                    t("shared.public.landing.feature4"),
                   ].map((item) => (
                     <li key={item} className="flex items-start gap-2.5 text-[var(--text-primary)]">
                       <CheckCircle2 className="h-4 w-4 text-[#166534] dark:text-emerald-400 shrink-0 mt-0.5" />
@@ -97,24 +88,18 @@ export default function LandingPage() {
           {[
             {
               icon: ShieldCheck,
-              title: isTa ? "தனியுரிமை பாதுகாப்பு" : "Private & Access-Controlled",
-              desc: isTa
-                ? "உறுப்பினர்கள் தங்கள் சொந்தப் பதிவுகளை மட்டுமே பார்க்க முடியும்."
-                : "Members view only their own contributions, payouts, and receipts.",
+              title: t("shared.public.landing.card1Title"),
+              desc: t("shared.public.landing.card1Desc"),
             },
             {
               icon: Users,
-              title: isTa ? "பல்வேறு குழு ஆதரவு" : "Multi-Group Management",
-              desc: isTa
-                ? "நிலையான மாதச் சீட்டு மற்றும் அமாவாசை சேமிப்புக் குழுக்களை ஒரே இடத்தில் நிர்வகிக்கலாம்."
-                : "Separate configurable rules for fixed monthly chits and Amavasai savings.",
+              title: t("shared.public.landing.card2Title"),
+              desc: t("shared.public.landing.card2Desc"),
             },
             {
               icon: FileText,
-              title: isTa ? "இருமொழி ரசீதுகள்" : "Bilingual Digital Receipts",
-              desc: isTa
-                ? "தமிழ் மற்றும் ஆங்கிலத்தில் அச்சிடக்கூடிய ரசீதுகள்."
-                : "Downloadable A4 & compact payment receipts in English and Tamil.",
+              title: t("shared.public.landing.card3Title"),
+              desc: t("shared.public.landing.card3Desc"),
             },
           ].map((card) => {
             const Icon = card.icon;

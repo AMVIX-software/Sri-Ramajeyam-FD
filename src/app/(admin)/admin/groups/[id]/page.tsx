@@ -26,10 +26,12 @@ import { obligationsService } from "@/services/collections.service";
 import { reportsService } from "@/services/reports.service";
 import { getErrorMessage } from "@/services/api-client";
 import { queryKeys } from "@/hooks/queries/query-keys";
+import { useAppPreferences } from "@/i18n/I18nContext";
 import { formatDateDDMMYYYY, formatPaiseToINR, rupeesToPaise, triggerBlobDownload } from "@/lib/format";
 import type { LateEnrollmentCalculationResult } from "@/types/backend";
 
 export default function AdminGroupDetailsPage() {
+  const { t } = useAppPreferences();
   const params = useParams<{ id: string }>();
   const groupId = params.id;
   const queryClient = useQueryClient();
@@ -87,7 +89,7 @@ export default function AdminGroupDetailsPage() {
   const activateMutation = useMutation({
     mutationFn: () => groupsService.activate(groupId),
     onSuccess: () => {
-      toast.success("Group activated. Financial rules are now locked; late/multiple enrollments remain permitted.");
+      toast.success(t("adminOps.groupDetail.activated"));
       setActivateConfirmOpen(false);
       invalidateAllGroup();
     },
@@ -104,7 +106,7 @@ export default function AdminGroupDetailsPage() {
         baseContributionPaise === null ||
         monthlyInterestPaise === null
       ) {
-        throw new Error("Enter valid positive rupee values.");
+        throw new Error(t("adminOps.groupNew.errPositiveRupee"));
       }
       return groupsService.update(groupId, {
         name: editName.trim(),
@@ -118,7 +120,7 @@ export default function AdminGroupDetailsPage() {
       });
     },
     onSuccess: () => {
-      toast.success("Draft group rules updated.");
+      toast.success(t("adminOps.groupDetail.draftUpdated"));
       setEditOpen(false);
       invalidateAllGroup();
     },
@@ -137,7 +139,7 @@ export default function AdminGroupDetailsPage() {
 
   const createEnrollmentMutation = useMutation({
     mutationFn: () => {
-      if (!selectedMemberId) throw new Error("Select a member first.");
+      if (!selectedMemberId) throw new Error(t("adminOps.groupDetail.selectMemberFirst"));
       return enrollmentsService.create({
         memberId: selectedMemberId,
         groupId,
@@ -145,7 +147,7 @@ export default function AdminGroupDetailsPage() {
       });
     },
     onSuccess: (created) => {
-      toast.success(`Enrollment ${created.enrollmentCode} created.`);
+      toast.success(t("adminOps.groupDetail.enrollmentCreated", { code: created.enrollmentCode }));
       setEnrollOpen(false);
       setLatePreview(null);
       invalidateAllGroup();
@@ -157,7 +159,7 @@ export default function AdminGroupDetailsPage() {
   const cancelEnrollmentMutation = useMutation({
     mutationFn: (enrollmentId: string) => enrollmentsService.cancel(enrollmentId),
     onSuccess: () => {
-      toast.success("Enrollment cancelled.");
+      toast.success(t("adminOps.groupDetail.enrollmentCancelled"));
       invalidateAllGroup();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -166,7 +168,7 @@ export default function AdminGroupDetailsPage() {
   const generateObligationsMutation = useMutation({
     mutationFn: () => obligationsService.generate({ groupId }),
     onSuccess: (res) => {
-      toast.success(`Obligations checked: ${res.createdCount} created, ${res.skippedExistingCount} existing.`);
+      toast.success(t("adminOps.groupDetail.obligationsChecked", { created: res.createdCount, existing: res.skippedExistingCount }));
       void queryClient.invalidateQueries({ queryKey: queryKeys.obligations.all });
       void queryClient.invalidateQueries({ queryKey: queryKeys.collections.all });
     },
@@ -177,7 +179,7 @@ export default function AdminGroupDetailsPage() {
     try {
       const file = await reportsService.exportStatement("groups", format, groupId);
       triggerBlobDownload(file.blob, file.filename);
-      toast.success(`Group statement (${format.toUpperCase()}) downloaded.`);
+      toast.success(t("adminOps.groupDetail.statementDownloaded", { format: format.toUpperCase() }));
     } catch (err) {
       toast.error(getErrorMessage(err));
     }
@@ -185,7 +187,7 @@ export default function AdminGroupDetailsPage() {
 
   if (groupQuery.isLoading) {
     return (
-      <AdminShell title="Group Details">
+      <AdminShell title={t("adminOps.groupDetail.title")}>
         <LoadingState rows={6} />
       </AdminShell>
     );
@@ -193,8 +195,8 @@ export default function AdminGroupDetailsPage() {
 
   if (groupQuery.isError || !groupQuery.data) {
     return (
-      <AdminShell title="Group Details">
-        <ErrorState error={groupQuery.error ?? new Error("Group not found")} onRetry={() => void groupQuery.refetch()} />
+      <AdminShell title={t("adminOps.groupDetail.title")}>
+        <ErrorState error={groupQuery.error ?? new Error(t("adminOps.groupDetail.notFound"))} onRetry={() => void groupQuery.refetch()} />
       </AdminShell>
     );
   }
@@ -220,8 +222,8 @@ export default function AdminGroupDetailsPage() {
     <AdminShell
       title={`${group.name} (${group.groupCode})`}
       breadcrumbs={[
-        { label: "Dashboard", href: "/admin/dashboard" },
-        { label: "Groups", href: "/admin/groups" },
+        { label: t("nav.dashboard"), href: "/admin/dashboard" },
+        { label: t("nav.groups"), href: "/admin/groups" },
         { label: group.groupCode },
       ]}
     >
@@ -234,13 +236,12 @@ export default function AdminGroupDetailsPage() {
                 <StatusBadge status={group.type} />
                 <StatusBadge status={group.status} />
                 <span className="text-xs text-[var(--text-secondary)]">
-                  Term: {group.startMonth} → {group.endMonth} ({group.durationMonths} months) • Due Day{" "}
-                  {group.dueDay}
+                  {t("adminOps.groupDetail.term", { start: group.startMonth, end: group.endMonth, months: group.durationMonths, day: group.dueDay })}
                 </span>
               </div>
               <p className="text-xs text-[var(--text-secondary)]">
-                Distinct Members: <strong>{group.distinctMemberCount}</strong> • Total Enrollments:{" "}
-                <strong>{group.totalEnrollments}</strong> (Unlimited per group)
+                {t("adminOps.groupDetail.distinctMembers")}: <strong>{group.distinctMemberCount}</strong> • {t("adminOps.groupDetail.totalEnrollments")}:{" "}
+                <strong>{group.totalEnrollments}</strong> {t("adminOps.groupDetail.unlimitedPerGroup")}
               </p>
             </div>
 
@@ -248,15 +249,15 @@ export default function AdminGroupDetailsPage() {
               {group.status === "DRAFT" ? (
                 <>
                   <Button size="sm" variant="outline" onClick={openEditModal}>
-                    <Edit3 className="h-3.5 w-3.5" /> Edit Draft Rules
+                    <Edit3 className="h-3.5 w-3.5" /> {t("adminOps.groupDetail.editDraftRules")}
                   </Button>
                   <Button size="sm" onClick={() => setActivateConfirmOpen(true)}>
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Activate Group
+                    <CheckCircle2 className="h-3.5 w-3.5" /> {t("adminOps.groupDetail.activateGroup")}
                   </Button>
                 </>
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs text-[var(--text-secondary)]">
-                  <Lock className="h-3.5 w-3.5" /> Financial configuration locked after activation
+                  <Lock className="h-3.5 w-3.5" /> {t("adminOps.groupDetail.locked")}
                 </span>
               )}
               <Button
@@ -265,10 +266,10 @@ export default function AdminGroupDetailsPage() {
                 disabled={generateObligationsMutation.isPending}
                 onClick={() => generateObligationsMutation.mutate()}
               >
-                Generate Due Obligations
+                {t("adminOps.groupDetail.generateObligations")}
               </Button>
               <Button size="sm" variant="outline" onClick={() => void exportGroupStatement("pdf")}>
-                <Download className="h-3.5 w-3.5" /> Group Statement PDF
+                <Download className="h-3.5 w-3.5" /> {t("adminOps.groupDetail.statementPdf")}
               </Button>
             </div>
           </CardContent>
@@ -278,7 +279,7 @@ export default function AdminGroupDetailsPage() {
         <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
           <Card>
             <CardContent>
-              <span className="text-xs text-[var(--text-secondary)] block">Actual Group Cash</span>
+              <span className="text-xs text-[var(--text-secondary)] block">{t("adminOps.groupDetail.actualCash")}</span>
               <span className="text-xl font-bold tabular-nums text-[#166534]">
                 {formatPaiseToINR(fb?.actualCashBalancePaise ?? 0)}
               </span>
@@ -287,7 +288,7 @@ export default function AdminGroupDetailsPage() {
           <Card>
             <CardContent>
               <span className="text-xs text-[var(--text-secondary)] block">
-                Reserved ({reservations.length}) / Available Cash
+                {t("adminOps.groupDetail.reservedAvailable", { count: reservations.length })}
               </span>
               <span className="text-xl font-bold tabular-nums">
                 {formatPaiseToINR(fb?.reservedFundsPaise ?? 0)} /{" "}
@@ -298,7 +299,7 @@ export default function AdminGroupDetailsPage() {
           <Card>
             <CardContent>
               <span className="text-xs text-[var(--text-secondary)] block">
-                Contributions Collected
+                {t("adminOps.groupDetail.contributionsCollected")}
               </span>
               <span className="text-xl font-bold tabular-nums">
                 {formatPaiseToINR(fb?.totalCollectionsPaise ?? 0)}
@@ -308,7 +309,7 @@ export default function AdminGroupDetailsPage() {
           <Card>
             <CardContent>
               <span className="text-xs text-[var(--text-secondary)] block">
-                Outstanding Member Dues
+                {t("adminOps.groupDetail.outstandingDues")}
               </span>
               <span className="text-xl font-bold tabular-nums text-[#D97706]">
                 {formatPaiseToINR(fb?.outstandingMemberInstallmentsPaise ?? 0)}
@@ -322,7 +323,7 @@ export default function AdminGroupDetailsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Users className="h-4 w-4 text-[#166534]" />
-              <span>Enrollments ({enrollments.length})</span>
+              <span>{t("adminOps.groupDetail.enrollmentsHeading", { count: enrollments.length })}</span>
             </CardTitle>
             <Button
               size="sm"
@@ -332,31 +333,31 @@ export default function AdminGroupDetailsPage() {
                 setEnrollOpen(true);
               }}
             >
-              <Plus className="h-4 w-4" /> Enroll Member / Add Slot
+              <Plus className="h-4 w-4" /> {t("adminOps.groupDetail.enrollAddSlot")}
             </Button>
           </CardHeader>
           <CardContent className="p-0 overflow-x-auto">
             {enrollments.length === 0 ? (
               <div className="p-6 text-xs text-[var(--text-secondary)]">
-                No members enrolled yet. Multiple enrollments per member and late-joining chits are supported.
+                {t("adminOps.groupDetail.noEnrollments")}
               </div>
             ) : (
               <table className="w-full text-left text-xs sm:text-sm">
                 <thead>
                   <tr className="border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
-                    <th className="px-5 py-3">Enrollment Code</th>
-                    <th className="px-4 py-3">Member</th>
-                    <th className="px-4 py-3">Joining Month</th>
-                    <th className="px-4 py-3">Payout Status</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-5 py-3 text-right">Action</th>
+                    <th className="px-5 py-3">{t("adminOps.groupDetail.enrollmentCode")}</th>
+                    <th className="px-4 py-3">{t("common.member")}</th>
+                    <th className="px-4 py-3">{t("adminOps.groupDetail.joiningMonth")}</th>
+                    <th className="px-4 py-3">{t("adminOps.groupDetail.payoutStatus")}</th>
+                    <th className="px-4 py-3">{t("common.status")}</th>
+                    <th className="px-5 py-3 text-right">{t("adminOps.groupDetail.action")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-soft)]">
                   {enrollments.map((enr) => (
                     <tr key={enr.enrollmentId}>
                       <td className="px-5 py-3 font-mono text-xs font-semibold">
-                        {enr.enrollmentCode} (Slot #{enr.enrollmentNumber})
+                        {enr.enrollmentCode} {t("adminOps.groupDetail.slot", { number: enr.enrollmentNumber })}
                       </td>
                       <td className="px-4 py-3">
                         <Link
@@ -369,11 +370,11 @@ export default function AdminGroupDetailsPage() {
                           {enr.member.memberCode} • {enr.member.phoneNumber}
                         </span>
                       </td>
-                      <td className="px-4 py-3 tabular-nums">Month {enr.joiningMonthNumber}</td>
+                      <td className="px-4 py-3 tabular-nums">{t("adminOps.groupDetail.monthN", { number: enr.joiningMonthNumber })}</td>
                       <td className="px-4 py-3 text-xs">
                         {enr.confirmedPayoutMonth
-                          ? `Disbursed Month ${enr.confirmedPayoutMonth}`
-                          : "Not Received"}
+                          ? t("adminOps.groupDetail.disbursedMonth", { number: enr.confirmedPayoutMonth })
+                          : t("adminOps.groupDetail.notReceived")}
                       </td>
                       <td className="px-4 py-3">
                         <StatusBadge status={enr.status} />
@@ -386,7 +387,7 @@ export default function AdminGroupDetailsPage() {
                             disabled={cancelEnrollmentMutation.isPending}
                             onClick={() => cancelEnrollmentMutation.mutate(enr.enrollmentId)}
                           >
-                            <XCircle className="h-3.5 w-3.5" /> Cancel
+                            <XCircle className="h-3.5 w-3.5" /> {t("common.cancel")}
                           </Button>
                         )}
                       </td>
@@ -403,18 +404,17 @@ export default function AdminGroupDetailsPage() {
           <Card>
             <CardHeader>
               <CardTitle>
-                Monthly Payout Schedule (First {formatPaiseToINR(group.firstMonthPayoutPaise)} → Final{" "}
-                {formatPaiseToINR(group.finalMonthPayoutPaise)})
+                {t("adminOps.groupDetail.scheduleTitle", { first: formatPaiseToINR(group.firstMonthPayoutPaise), final: formatPaiseToINR(group.finalMonthPayoutPaise) })}
               </CardTitle>
             </CardHeader>
             <CardContent className="p-0 overflow-x-auto max-h-96 overflow-y-auto">
               <table className="w-full text-left text-xs">
                 <thead className="sticky top-0 bg-[var(--surface)] border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
                   <tr>
-                    <th className="px-4 py-2.5">Month</th>
-                    <th className="px-4 py-2.5">Due Date</th>
-                    <th className="px-4 py-2.5">Base Contribution</th>
-                    <th className="px-4 py-2.5 text-right">Applicable Payout</th>
+                    <th className="px-4 py-2.5">{t("common.month")}</th>
+                    <th className="px-4 py-2.5">{t("adminOps.groupDetail.dueDate")}</th>
+                    <th className="px-4 py-2.5">{t("adminOps.groupDetail.baseContribution")}</th>
+                    <th className="px-4 py-2.5 text-right">{t("adminOps.groupDetail.applicablePayout")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-soft)]">
@@ -444,19 +444,19 @@ export default function AdminGroupDetailsPage() {
         open={activateConfirmOpen}
         onClose={() => setActivateConfirmOpen(false)}
         onConfirm={() => activateMutation.mutate()}
-        title="Activate Regular Chit Group"
-        description="Once activated, financial configuration parameters become immutable. Existing and late-joining member enrollments remain supported."
+        title={t("adminOps.groupDetail.activateTitle")}
+        description={t("adminOps.groupDetail.activateDescription")}
         details={[
-          { label: "Group", value: `${group.groupCode} — ${group.name}` },
-          { label: "Duration", value: `${group.durationMonths} months` },
-          { label: "Current Enrollments", value: `${group.totalEnrollments} chits` },
+          { label: t("common.group"), value: `${group.groupCode} — ${group.name}` },
+          { label: t("adminOps.groups.duration"), value: t("adminOps.groupDetail.monthsValue", { months: group.durationMonths }) },
+          { label: t("adminOps.groupDetail.currentEnrollments"), value: t("adminOps.groupDetail.chitsValue", { count: group.totalEnrollments }) },
         ]}
-        confirmLabel="Activate Group"
+        confirmLabel={t("adminOps.groupDetail.activateGroup")}
         loading={activateMutation.isPending}
       />
 
       {/* Edit Draft Modal */}
-      <Modal open={editOpen} onClose={() => setEditOpen(false)} title="Edit Draft Group Rules">
+      <Modal open={editOpen} onClose={() => setEditOpen(false)} title={t("adminOps.groupDetail.editTitle")}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -466,14 +466,14 @@ export default function AdminGroupDetailsPage() {
         >
           <div>
             <Label htmlFor="eg-name" required>
-              Group Name
+              {t("adminOps.groupNew.groupName")}
             </Label>
             <Input id="eg-name" value={editName} onChange={(e) => setEditName(e.target.value)} required />
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <Label htmlFor="eg-payout" required>
-                Initial Payout (₹)
+                {t("adminOps.groupNew.initialPayout")}
               </Label>
               <Input
                 id="eg-payout"
@@ -485,7 +485,7 @@ export default function AdminGroupDetailsPage() {
             </div>
             <div>
               <Label htmlFor="eg-base" required>
-                Base Contrib (₹)
+                {t("adminOps.groupDetail.baseContribShort")}
               </Label>
               <Input
                 id="eg-base"
@@ -497,7 +497,7 @@ export default function AdminGroupDetailsPage() {
             </div>
             <div>
               <Label htmlFor="eg-inc" required>
-                Increment (₹)
+                {t("adminOps.groupDetail.incrementShort")}
               </Label>
               <Input
                 id="eg-inc"
@@ -509,7 +509,7 @@ export default function AdminGroupDetailsPage() {
             </div>
             <div>
               <Label htmlFor="eg-dur" required>
-                Duration (Months)
+                {t("adminOps.groupNew.durationMonths")}
               </Label>
               <Input
                 id="eg-dur"
@@ -521,7 +521,7 @@ export default function AdminGroupDetailsPage() {
             </div>
             <div>
               <Label htmlFor="eg-start" required>
-                Start (YYYY-MM)
+                {t("adminOps.groupDetail.startShort")}
               </Label>
               <Input
                 id="eg-start"
@@ -532,7 +532,7 @@ export default function AdminGroupDetailsPage() {
             </div>
             <div>
               <Label htmlFor="eg-due" required>
-                Due Day
+                {t("adminOps.groupDetail.dueDay")}
               </Label>
               <Input
                 id="eg-due"
@@ -546,15 +546,15 @@ export default function AdminGroupDetailsPage() {
             </div>
           </div>
           <div>
-            <Label htmlFor="eg-desc">Description</Label>
+            <Label htmlFor="eg-desc">{t("adminOps.groupDetail.description")}</Label>
             <Input id="eg-desc" value={editDesc} onChange={(e) => setEditDesc(e.target.value)} />
           </div>
           <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
             <Button variant="outline" onClick={() => setEditOpen(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={updateDraftMutation.isPending}>
-              {updateDraftMutation.isPending ? "Saving..." : "Save Draft Changes"}
+              {updateDraftMutation.isPending ? t("common.saving") : t("adminOps.groupDetail.saveDraft")}
             </Button>
           </div>
         </form>
@@ -564,20 +564,20 @@ export default function AdminGroupDetailsPage() {
       <Modal
         open={enrollOpen}
         onClose={() => setEnrollOpen(false)}
-        title="Enroll Member / Add Additional Chit"
-        description="Members may hold multiple chits in the same group. Late-joining members automatically receive previous applicable installment obligations."
+        title={t("adminOps.groupDetail.enrollTitle")}
+        description={t("adminOps.groupDetail.enrollDescription")}
       >
         <div className="space-y-4">
           <div>
             <Label htmlFor="enr-member" required>
-              Select Member
+              {t("adminOps.groupDetail.selectMember")}
             </Label>
             <Select
               id="enr-member"
               value={selectedMemberId}
               onChange={(e) => setSelectedMemberId(e.target.value)}
             >
-              <option value="">-- Choose active member --</option>
+              <option value="">{t("adminOps.groupDetail.chooseMember")}</option>
               {(membersQuery.data?.data ?? []).map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name} ({m.memberCode})
@@ -587,7 +587,7 @@ export default function AdminGroupDetailsPage() {
           </div>
           <div>
             <Label htmlFor="enr-month" required>
-              Joining Group Month Number (1 to {group.durationMonths})
+              {t("adminOps.groupDetail.joiningMonthLabel", { max: group.durationMonths })}
             </Label>
             <Input
               id="enr-month"
@@ -611,20 +611,20 @@ export default function AdminGroupDetailsPage() {
                 disabled={previewLateMutation.isPending}
                 onClick={() => previewLateMutation.mutate()}
               >
-                Preview Late-Joining Catch-up Dues
+                {t("adminOps.groupDetail.previewLate")}
               </Button>
               {latePreview && (
                 <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs space-y-1">
                   <p>
-                    Previous Months Due ({latePreview.previousInstallmentCount} installments):{" "}
+                    {t("adminOps.groupDetail.previousDue", { count: latePreview.previousInstallmentCount })}:{" "}
                     <strong>{formatPaiseToINR(latePreview.previousMonthDuesPaise)}</strong>
                   </p>
                   <p>
-                    Joining Month Due:{" "}
+                    {t("adminOps.groupDetail.joiningDue")}:{" "}
                     <strong>{formatPaiseToINR(latePreview.currentMonthDuePaise)}</strong>
                   </p>
                   <p>
-                    Total Payable Immediately:{" "}
+                    {t("adminOps.groupDetail.totalPayable")}:{" "}
                     <strong>{formatPaiseToINR(latePreview.totalJoiningMonthPayablePaise)}</strong>
                   </p>
                 </div>
@@ -634,13 +634,13 @@ export default function AdminGroupDetailsPage() {
 
           <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
             <Button variant="outline" onClick={() => setEnrollOpen(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button
               disabled={createEnrollmentMutation.isPending || !selectedMemberId}
               onClick={() => createEnrollmentMutation.mutate()}
             >
-              {createEnrollmentMutation.isPending ? "Enrolling..." : "Confirm Enrollment"}
+              {createEnrollmentMutation.isPending ? t("adminOps.groupDetail.enrolling") : t("adminOps.groupDetail.confirmEnrollment")}
             </Button>
           </div>
         </div>

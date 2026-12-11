@@ -20,23 +20,25 @@ import { getErrorMessage } from "@/services/api-client";
 import { queryKeys } from "@/hooks/queries/query-keys";
 import { formatDateDDMMYYYY, formatDateTimeIST, formatPaiseToINR, normalizeIndianPhoneToE164, triggerBlobDownload } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useAppPreferences } from "@/i18n/I18nContext";
 import type { BackendMemberStatus, ReportExportFormat } from "@/types/backend";
 
 const TABS = [
-  { id: "overview", label: "Overview" },
-  { id: "enrollments", label: "Regular Chits" },
-  { id: "fund-chit", label: "Fund Chit" },
-  { id: "collections", label: "Obligations" },
-  { id: "payments", label: "Payments" },
-  { id: "payouts", label: "Payouts" },
-  { id: "receipts", label: "Receipts" },
-  { id: "statement", label: "Statement & Account" },
-  { id: "activity", label: "Audit Trail" },
+  { id: "overview", labelKey: "adminCore.memberDetail.tabs.overview" },
+  { id: "enrollments", labelKey: "adminCore.memberDetail.tabs.enrollments" },
+  { id: "fund-chit", labelKey: "adminCore.memberDetail.tabs.fund_chit" },
+  { id: "collections", labelKey: "adminCore.memberDetail.tabs.collections" },
+  { id: "payments", labelKey: "adminCore.memberDetail.tabs.payments" },
+  { id: "payouts", labelKey: "adminCore.memberDetail.tabs.payouts" },
+  { id: "receipts", labelKey: "adminCore.memberDetail.tabs.receipts" },
+  { id: "statement", labelKey: "adminCore.memberDetail.tabs.statement" },
+  { id: "activity", labelKey: "adminCore.memberDetail.tabs.activity" },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
 
 export default function AdminMemberDetailsPage() {
+  const { t, hasKey } = useAppPreferences();
   const params = useParams<{ id: string }>();
   const memberId = params.id;
   const queryClient = useQueryClient();
@@ -114,7 +116,7 @@ export default function AdminMemberDetailsPage() {
   const statusMutation = useMutation({
     mutationFn: (nextStatus: BackendMemberStatus) => membersService.updateStatus(memberId, nextStatus),
     onSuccess: (updated) => {
-      toast.success(`Member marked ${updated.status}`);
+      toast.success(t("adminCore.memberDetail.toast.statusChanged", { status: t(`status.${updated.status}`) }));
       void queryClient.invalidateQueries({ queryKey: queryKeys.members.detail(memberId) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.members.all });
     },
@@ -124,7 +126,7 @@ export default function AdminMemberDetailsPage() {
   const updateMutation = useMutation({
     mutationFn: () => {
       const normalized = normalizeIndianPhoneToE164(editPhone);
-      if (!normalized) throw new Error("Enter a valid 10-digit Indian mobile number.");
+      if (!normalized) throw new Error(t("adminCore.memberDetail.errors.invalidMobile"));
       return membersService.update(memberId, {
         name: editName.trim(),
         phoneNumber: normalized,
@@ -134,7 +136,7 @@ export default function AdminMemberDetailsPage() {
       });
     },
     onSuccess: () => {
-      toast.success("Member details updated.");
+      toast.success(t("adminCore.memberDetail.toast.updated"));
       setEditOpen(false);
       void queryClient.invalidateQueries({ queryKey: queryKeys.members.detail(memberId) });
     },
@@ -144,7 +146,7 @@ export default function AdminMemberDetailsPage() {
   const enableLoginMutation = useMutation({
     mutationFn: () => membersService.enableLogin(memberId, loginPassword.trim() || undefined),
     onSuccess: () => {
-      toast.success("Member login access enabled.");
+      toast.success(t("adminCore.memberDetail.toast.loginEnabled"));
       setLoginModalOpen(false);
       setLoginPassword("");
       void queryClient.invalidateQueries({ queryKey: queryKeys.members.detail(memberId) });
@@ -156,7 +158,7 @@ export default function AdminMemberDetailsPage() {
   const disableLoginMutation = useMutation({
     mutationFn: () => membersService.disableLogin(memberId),
     onSuccess: () => {
-      toast.success("Member login access disabled and active sessions revoked.");
+      toast.success(t("adminCore.memberDetail.toast.loginDisabled"));
       void queryClient.invalidateQueries({ queryKey: queryKeys.members.detail(memberId) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.users.all });
     },
@@ -167,7 +169,7 @@ export default function AdminMemberDetailsPage() {
     try {
       const file = await reportsService.exportStatement("members", format, memberId);
       triggerBlobDownload(file.blob, file.filename);
-      toast.success(`Member statement (${format.toUpperCase()}) downloaded.`);
+      toast.success(t("adminCore.memberDetail.toast.statementDownloaded", { format: format.toUpperCase() }));
     } catch (err) {
       toast.error(getErrorMessage(err));
     }
@@ -175,7 +177,7 @@ export default function AdminMemberDetailsPage() {
 
   if (memberQuery.isLoading) {
     return (
-      <AdminShell title="Member Details">
+      <AdminShell title={t("adminCore.memberDetail.title")}>
         <LoadingState rows={6} />
       </AdminShell>
     );
@@ -183,8 +185,8 @@ export default function AdminMemberDetailsPage() {
 
   if (memberQuery.isError || !memberQuery.data) {
     return (
-      <AdminShell title="Member Details">
-        <ErrorState error={memberQuery.error ?? new Error("Member not found")} onRetry={() => void memberQuery.refetch()} />
+      <AdminShell title={t("adminCore.memberDetail.title")}>
+        <ErrorState error={memberQuery.error ?? new Error(t("adminCore.memberDetail.notFound"))} onRetry={() => void memberQuery.refetch()} />
       </AdminShell>
     );
   }
@@ -201,8 +203,8 @@ export default function AdminMemberDetailsPage() {
     <AdminShell
       title={`${member.name} (${member.memberCode})`}
       breadcrumbs={[
-        { label: "Dashboard", href: "/admin/dashboard" },
-        { label: "Members", href: "/admin/members" },
+        { label: t("nav.dashboard"), href: "/admin/dashboard" },
+        { label: t("nav.members"), href: "/admin/members" },
         { label: member.memberCode },
       ]}
     >
@@ -216,8 +218,7 @@ export default function AdminMemberDetailsPage() {
                 <StatusBadge status={member.loginEnabled ? "ACTIVE" : "INACTIVE"} />
               </div>
               <p className="text-xs text-[var(--text-secondary)]">
-                {member.memberCode} • Mobile: {member.phoneNumber} • Joined {formatDateDDMMYYYY(member.joinedAt)} •{" "}
-                {member.distinctGroupCount} Distinct Groups ({member.totalEnrollments} Regular Chits)
+                {t("adminCore.memberDetail.summaryLine", { code: member.memberCode, mobile: member.phoneNumber, joined: formatDateDDMMYYYY(member.joinedAt), groups: String(member.distinctGroupCount), chits: String(member.totalEnrollments) })}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -233,7 +234,7 @@ export default function AdminMemberDetailsPage() {
                   setEditOpen(true);
                 }}
               >
-                <Edit3 className="h-3.5 w-3.5" /> Edit Profile
+                <Edit3 className="h-3.5 w-3.5" /> {t("adminCore.memberDetail.editProfile")}
               </Button>
               <Button
                 variant={member.status === "ACTIVE" ? "outline" : "primary"}
@@ -243,7 +244,7 @@ export default function AdminMemberDetailsPage() {
                   statusMutation.mutate(member.status === "ACTIVE" ? "INACTIVE" : "ACTIVE")
                 }
               >
-                {member.status === "ACTIVE" ? "Deactivate Member" : "Reactivate Member"}
+                {member.status === "ACTIVE" ? t("adminCore.memberDetail.deactivate") : t("adminCore.memberDetail.reactivate")}
               </Button>
             </div>
           </CardContent>
@@ -263,7 +264,7 @@ export default function AdminMemberDetailsPage() {
                   : "text-[var(--text-secondary)] hover:bg-slate-100 dark:hover:bg-slate-800",
               )}
             >
-              {tab.label}
+              {t(tab.labelKey)}
             </button>
           ))}
         </div>
@@ -283,7 +284,7 @@ export default function AdminMemberDetailsPage() {
           ].find((q) => q.isError);
           return failed ? (
             <ErrorState
-              title="Some member details could not be loaded — figures below may be incomplete"
+              title={t("adminCore.memberDetail.loadFailed")}
               error={failed.error}
               onRetry={() => void failed.refetch()}
             />
@@ -295,7 +296,7 @@ export default function AdminMemberDetailsPage() {
             <Card>
               <CardContent>
                 <span className="text-xs text-[var(--text-secondary)] block">
-                  Regular Contributions Paid
+                  {t("adminCore.memberDetail.overview.regularPaid")}
                 </span>
                 <span className="text-xl font-bold tabular-nums text-[#166534]">
                   {formatPaiseToINR(balances.regularChitContributionsPaidPaise ?? 0)}
@@ -305,7 +306,7 @@ export default function AdminMemberDetailsPage() {
             <Card>
               <CardContent>
                 <span className="text-xs text-[var(--text-secondary)] block">
-                  Fund Chit Savings Paid
+                  {t("adminCore.memberDetail.overview.fundPaid")}
                 </span>
                 <span className="text-xl font-bold tabular-nums text-[#166534]">
                   {formatPaiseToINR(balances.fundChitSavingsPaidPaise ?? 0)}
@@ -315,7 +316,7 @@ export default function AdminMemberDetailsPage() {
             <Card>
               <CardContent>
                 <span className="text-xs text-[var(--text-secondary)] block">
-                  Outstanding Dues & Penalties
+                  {t("adminCore.memberDetail.overview.outstanding")}
                 </span>
                 <span className="text-xl font-bold tabular-nums text-[#D97706]">
                   {formatPaiseToINR(
@@ -329,7 +330,7 @@ export default function AdminMemberDetailsPage() {
             <Card>
               <CardContent>
                 <span className="text-xs text-[var(--text-secondary)] block">
-                  Fund Principal Outstanding
+                  {t("adminCore.memberDetail.overview.fundPrincipal")}
                 </span>
                 <span className="text-xl font-bold tabular-nums">
                   {formatPaiseToINR(balances.fundPrincipalOutstandingPaise ?? 0)}
@@ -342,11 +343,11 @@ export default function AdminMemberDetailsPage() {
         {activeTab === "enrollments" && (
           <Card>
             <CardHeader>
-              <CardTitle>Regular Chit Groups ({member.groups.length})</CardTitle>
+              <CardTitle>{t("adminCore.memberDetail.enrollments.title", { count: String(member.groups.length) })}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               {member.groups.length === 0 ? (
-                <p className="text-xs text-[var(--text-secondary)]">No Regular Chit enrollments.</p>
+                <p className="text-xs text-[var(--text-secondary)]">{t("adminCore.memberDetail.enrollments.empty")}</p>
               ) : (
                 member.groups.map((grp) => (
                   <div
@@ -362,8 +363,7 @@ export default function AdminMemberDetailsPage() {
                           {grp.groupCode} — {grp.groupName}
                         </Link>
                         <p className="text-xs text-[var(--text-secondary)]">
-                          {grp.chitCount} chit(s) • Base{" "}
-                          {formatPaiseToINR(grp.baseContributionPaise ?? 0)}
+                          {t("adminCore.memberDetail.enrollments.groupLine", { count: String(grp.chitCount), base: formatPaiseToINR(grp.baseContributionPaise ?? 0) })}
                         </p>
                       </div>
                       <StatusBadge status={grp.groupStatus} />
@@ -375,8 +375,8 @@ export default function AdminMemberDetailsPage() {
                           className="rounded-lg bg-[var(--bg-canvas)] px-3 py-2 text-xs flex items-center justify-between"
                         >
                           <span>
-                            <strong>{e.enrollmentCode}</strong> (Chit #{e.enrollmentNumber}, joined M
-                            {e.joiningMonthNumber})
+                            <strong>{e.enrollmentCode}</strong>{" "}
+                            {t("adminCore.memberDetail.enrollments.chitLine", { number: String(e.enrollmentNumber), month: String(e.joiningMonthNumber) })}
                           </span>
                           <StatusBadge status={e.status} />
                         </div>
@@ -392,14 +392,14 @@ export default function AdminMemberDetailsPage() {
         {activeTab === "fund-chit" && (
           <Card>
             <CardHeader>
-              <CardTitle>Fund Chit Enrollments & Fund Agreements</CardTitle>
+              <CardTitle>{t("adminCore.memberDetail.fund.title")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               {fundEnrollmentsQuery.isLoading ? (
                 <LoadingState rows={3} />
               ) : (fundEnrollmentsQuery.data?.data ?? []).length === 0 ? (
                 <p className="text-xs text-[var(--text-secondary)]">
-                  No Fund Chit enrollments for this member.
+                  {t("adminCore.memberDetail.fund.empty")}
                 </p>
               ) : (
                 <div className="space-y-3">
@@ -411,9 +411,7 @@ export default function AdminMemberDetailsPage() {
                       <div>
                         <p className="font-semibold">{fe.enrollmentCode}</p>
                         <p className="text-[var(--text-secondary)]">
-                          Cycle Savings: {formatPaiseToINR(fe.savingsAmountPaise)} • Scheduled:{" "}
-                          {formatPaiseToINR(fe.totalScheduledSavingsPaise)} • Joining Cycle{" "}
-                          {fe.joiningCycleNumber}
+                          {t("adminCore.memberDetail.fund.enrollmentLine", { savings: formatPaiseToINR(fe.savingsAmountPaise), scheduled: formatPaiseToINR(fe.totalScheduledSavingsPaise), cycle: String(fe.joiningCycleNumber) })}
                         </p>
                       </div>
                       <StatusBadge status={fe.status} />
@@ -429,9 +427,7 @@ export default function AdminMemberDetailsPage() {
                         <div>
                           <p className="font-semibold">{ag.agreementCode}</p>
                           <p className="text-[var(--text-secondary)]">
-                            Approved: {formatPaiseToINR(ag.approvedPrincipalPaise)} • Distributed:{" "}
-                            {formatPaiseToINR(ag.totalDistributedPrincipalPaise)} • Outstanding:{" "}
-                            {formatPaiseToINR(ag.outstandingPrincipalPaise)}
+                            {t("adminCore.memberDetail.fund.agreementLine", { approved: formatPaiseToINR(ag.approvedPrincipalPaise), distributed: formatPaiseToINR(ag.totalDistributedPrincipalPaise), outstanding: formatPaiseToINR(ag.outstandingPrincipalPaise) })}
                           </p>
                         </div>
                         <StatusBadge status={ag.agreementStatus} />
@@ -446,23 +442,23 @@ export default function AdminMemberDetailsPage() {
         {activeTab === "collections" && (
           <Card>
             <CardHeader>
-              <CardTitle>Regular Chit Obligations</CardTitle>
+              <CardTitle>{t("adminCore.memberDetail.obligations.title")}</CardTitle>
             </CardHeader>
             <CardContent className="p-0 overflow-x-auto">
               {collectionsQuery.isLoading ? (
                 <LoadingState rows={4} />
               ) : (collectionsQuery.data?.data ?? []).length === 0 ? (
-                <div className="p-5 text-xs text-[var(--text-secondary)]">No obligations found.</div>
+                <div className="p-5 text-xs text-[var(--text-secondary)]">{t("adminCore.memberDetail.obligations.empty")}</div>
               ) : (
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
-                      <th className="px-4 py-2.5">Code / Group</th>
-                      <th className="px-4 py-2.5">Month</th>
-                      <th className="px-4 py-2.5">Due Date</th>
-                      <th className="px-4 py-2.5">Expected</th>
-                      <th className="px-4 py-2.5">Paid</th>
-                      <th className="px-4 py-2.5">Status</th>
+                      <th className="px-4 py-2.5">{t("adminCore.memberDetail.obligations.codeGroup")}</th>
+                      <th className="px-4 py-2.5">{t("common.month")}</th>
+                      <th className="px-4 py-2.5">{t("pages.dueDate")}</th>
+                      <th className="px-4 py-2.5">{t("adminCore.memberDetail.obligations.expected")}</th>
+                      <th className="px-4 py-2.5">{t("adminCore.memberDetail.obligations.paid")}</th>
+                      <th className="px-4 py-2.5">{t("common.status")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border-soft)]">
@@ -474,7 +470,7 @@ export default function AdminMemberDetailsPage() {
                             {o.group?.groupCode ?? o.groupId} • {o.enrollment?.enrollmentCode ?? ""}
                           </span>
                         </td>
-                        <td className="px-4 py-2.5">M{o.monthNumber} ({o.obligationMonth})</td>
+                        <td className="px-4 py-2.5">{t("adminCore.memberDetail.monthShort", { number: String(o.monthNumber) })} ({o.obligationMonth})</td>
                         <td className="px-4 py-2.5 tabular-nums">{formatDateDDMMYYYY(o.dueDate)}</td>
                         <td className="px-4 py-2.5 tabular-nums">{formatPaiseToINR(o.totalDuePaise)}</td>
                         <td className="px-4 py-2.5 tabular-nums">{formatPaiseToINR(o.paidAmountPaise)}</td>
@@ -493,22 +489,22 @@ export default function AdminMemberDetailsPage() {
         {activeTab === "payments" && (
           <Card>
             <CardHeader>
-              <CardTitle>Recorded Payments</CardTitle>
+              <CardTitle>{t("adminCore.memberDetail.payments.title")}</CardTitle>
             </CardHeader>
             <CardContent className="p-0 overflow-x-auto">
               {paymentsQuery.isLoading ? (
                 <LoadingState rows={4} />
               ) : (paymentsQuery.data?.data ?? []).length === 0 ? (
-                <div className="p-5 text-xs text-[var(--text-secondary)]">No payments recorded.</div>
+                <div className="p-5 text-xs text-[var(--text-secondary)]">{t("adminCore.memberDetail.payments.empty")}</div>
               ) : (
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
-                      <th className="px-4 py-2.5">Payment Code</th>
-                      <th className="px-4 py-2.5">Date</th>
-                      <th className="px-4 py-2.5">Method</th>
-                      <th className="px-4 py-2.5">Amount</th>
-                      <th className="px-4 py-2.5">Status</th>
+                      <th className="px-4 py-2.5">{t("adminCore.memberDetail.payments.code")}</th>
+                      <th className="px-4 py-2.5">{t("common.date")}</th>
+                      <th className="px-4 py-2.5">{t("common.method")}</th>
+                      <th className="px-4 py-2.5">{t("common.amount")}</th>
+                      <th className="px-4 py-2.5">{t("common.status")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border-soft)]">
@@ -516,7 +512,7 @@ export default function AdminMemberDetailsPage() {
                       <tr key={p.id}>
                         <td className="px-4 py-2.5 font-mono">{p.paymentCode}</td>
                         <td className="px-4 py-2.5 tabular-nums">{formatDateDDMMYYYY(p.paymentDate)}</td>
-                        <td className="px-4 py-2.5">{p.paymentMethod}</td>
+                        <td className="px-4 py-2.5">{hasKey(`methods.${p.paymentMethod}`) ? t(`methods.${p.paymentMethod}`) : p.paymentMethod}</td>
                         <td className="px-4 py-2.5 font-semibold tabular-nums">
                           {formatPaiseToINR(p.receivedAmountPaise)}
                         </td>
@@ -535,7 +531,7 @@ export default function AdminMemberDetailsPage() {
         {activeTab === "payouts" && (
           <Card>
             <CardHeader>
-              <CardTitle>Payout Requests & Disbursements</CardTitle>
+              <CardTitle>{t("adminCore.memberDetail.payouts.title")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               {payoutRequestsQuery.isLoading || payoutsQuery.isLoading ? (
@@ -548,8 +544,8 @@ export default function AdminMemberDetailsPage() {
                       className="rounded-xl border border-[var(--border-soft)] p-3 text-xs flex flex-wrap justify-between gap-2"
                     >
                       <div>
-                        <span className="font-mono font-semibold">{r.requestCode}</span> • Requested
-                        M{r.requestedGroupMonth} ({formatPaiseToINR(r.originalQuotedAmountPaise)})
+                        <span className="font-mono font-semibold">{r.requestCode}</span> •{" "}
+                        {t("adminCore.memberDetail.payouts.requestLine", { month: String(r.requestedGroupMonth), amount: formatPaiseToINR(r.originalQuotedAmountPaise) })}
                       </div>
                       <StatusBadge status={r.status} />
                     </div>
@@ -560,9 +556,8 @@ export default function AdminMemberDetailsPage() {
                       className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3 text-xs flex flex-wrap justify-between gap-2"
                     >
                       <div>
-                        <span className="font-mono font-semibold">{p.payoutCode}</span> • Disbursed M
-                        {p.applicablePayoutGroupMonth} ({formatPaiseToINR(p.payoutAmountPaise)}) on{" "}
-                        {formatDateDDMMYYYY(p.disbursementDate)}
+                        <span className="font-mono font-semibold">{p.payoutCode}</span> •{" "}
+                        {t("adminCore.memberDetail.payouts.disbursedLine", { month: String(p.applicablePayoutGroupMonth), amount: formatPaiseToINR(p.payoutAmountPaise), date: formatDateDDMMYYYY(p.disbursementDate) })}
                       </div>
                       <StatusBadge status={p.status} />
                     </div>
@@ -570,7 +565,7 @@ export default function AdminMemberDetailsPage() {
                   {(payoutRequestsQuery.data?.data ?? []).length === 0 &&
                     (payoutsQuery.data?.data ?? []).length === 0 && (
                       <p className="text-xs text-[var(--text-secondary)]">
-                        No payout requests or disbursements recorded.
+                        {t("adminCore.memberDetail.payouts.empty")}
                       </p>
                     )}
                 </>
@@ -582,15 +577,15 @@ export default function AdminMemberDetailsPage() {
         {activeTab === "receipts" && (
           <Card>
             <CardHeader>
-              <CardTitle>Member Receipts & Vouchers</CardTitle>
+              <CardTitle>{t("adminCore.memberDetail.receipts.title")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
               {receiptsQuery.isLoading ? (
                 <LoadingState rows={3} />
               ) : (receiptsQuery.data?.data ?? []).length === 0 ? (
                 <EmptyState
-                  title="No receipts issued"
-                  description="Receipts appear automatically once verified payments or payouts are posted."
+                  title={t("adminCore.memberDetail.receipts.emptyTitle")}
+                  description={t("adminCore.memberDetail.receipts.emptyDesc")}
                   icon={FileText}
                 />
               ) : (
@@ -603,14 +598,14 @@ export default function AdminMemberDetailsPage() {
                       <span className="font-mono font-semibold text-[#166534]">
                         {r.receiptNumber}
                       </span>{" "}
-                      • {r.receiptType.replace(/_/g, " ")} • {formatDateDDMMYYYY(r.paymentDate)}
+                      • {hasKey(`adminCore.memberDetail.receiptTypes.${r.receiptType}`) ? t(`adminCore.memberDetail.receiptTypes.${r.receiptType}`) : r.receiptType.replace(/_/g, " ")} • {formatDateDDMMYYYY(r.paymentDate)}
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="font-bold tabular-nums">{formatPaiseToINR(r.amountPaise)}</span>
                       <StatusBadge status={r.status} />
                       <Link href={`/admin/receipts?id=${r.id}`}>
                         <Button size="sm" variant="outline">
-                          View PDF
+                          {t("adminCore.memberDetail.receipts.viewPdf")}
                         </Button>
                       </Link>
                     </div>
@@ -627,21 +622,21 @@ export default function AdminMemberDetailsPage() {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-[#166534]" />
-                  <span>Login Access Control</span>
+                  <span>{t("adminCore.memberDetail.login.title")}</span>
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3 text-xs">
                 <p>
-                  Login Status:{" "}
-                  <strong>{member.loginEnabled ? "ENABLED" : "DISABLED (Offline Member)"}</strong>
+                  {t("adminCore.memberDetail.login.status")}:{" "}
+                  <strong>{member.loginEnabled ? t("adminCore.memberDetail.login.enabled") : t("adminCore.memberDetail.login.disabled")}</strong>
                 </p>
                 <p className="text-[var(--text-secondary)]">
-                  Financial membership does not require portal login. Enable login to allow OTP or optional password authentication.
+                  {t("adminCore.memberDetail.login.note")}
                 </p>
                 <div className="flex flex-wrap gap-2 pt-1">
                   {!member.loginEnabled ? (
                     <Button size="sm" onClick={() => setLoginModalOpen(true)}>
-                      <KeyRound className="h-3.5 w-3.5" /> Enable Member Login
+                      <KeyRound className="h-3.5 w-3.5" /> {t("adminCore.memberDetail.login.enable")}
                     </Button>
                   ) : (
                     <Button
@@ -650,7 +645,7 @@ export default function AdminMemberDetailsPage() {
                       disabled={disableLoginMutation.isPending}
                       onClick={() => disableLoginMutation.mutate()}
                     >
-                      Disable Member Login
+                      {t("adminCore.memberDetail.login.disable")}
                     </Button>
                   )}
                 </div>
@@ -659,18 +654,18 @@ export default function AdminMemberDetailsPage() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Consolidated Member Statement</CardTitle>
+                <CardTitle>{t("adminCore.memberDetail.statement.title")}</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3 text-xs">
                 <p className="text-[var(--text-secondary)]">
-                  Download the authoritative backend consolidated statement (all Regular & Fund Chit enrollments kept cleanly separate).
+                  {t("adminCore.memberDetail.statement.desc")}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" onClick={() => void handleExportStatement("pdf")}>
-                    <Download className="h-3.5 w-3.5" /> Statement PDF
+                    <Download className="h-3.5 w-3.5" /> {t("adminCore.memberDetail.statement.pdf")}
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => void handleExportStatement("xlsx")}>
-                    <Download className="h-3.5 w-3.5" /> Excel (.xlsx)
+                    <Download className="h-3.5 w-3.5" /> {t("adminCore.memberDetail.statement.excel")}
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => void handleExportStatement("csv")}>
                     <Download className="h-3.5 w-3.5" /> CSV
@@ -684,7 +679,7 @@ export default function AdminMemberDetailsPage() {
         {activeTab === "activity" && (
           <Card>
             <CardHeader>
-              <CardTitle>Recent Member & System Audit Events</CardTitle>
+              <CardTitle>{t("adminCore.memberDetail.activity.title")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2 text-xs">
               {auditQuery.isLoading ? (
@@ -717,7 +712,7 @@ export default function AdminMemberDetailsPage() {
       </div>
 
       {/* Edit Modal */}
-      <Modal open={editOpen} onClose={() => setEditOpen(false)} title="Update Member Profile">
+      <Modal open={editOpen} onClose={() => setEditOpen(false)} title={t("adminCore.memberDetail.edit.title")}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -727,34 +722,34 @@ export default function AdminMemberDetailsPage() {
         >
           <div>
             <Label htmlFor="m-name" required>
-              Full Name
+              {t("pages.fullName")}
             </Label>
             <Input id="m-name" value={editName} onChange={(e) => setEditName(e.target.value)} required />
           </div>
           <div>
             <Label htmlFor="m-phone" required>
-              Mobile Number
+              {t("pages.mobile")}
             </Label>
             <Input id="m-phone" value={editPhone} onChange={(e) => setEditPhone(e.target.value)} required />
           </div>
           <div>
-            <Label htmlFor="m-email">Email</Label>
+            <Label htmlFor="m-email">{t("adminCore.memberDetail.edit.email")}</Label>
             <Input id="m-email" type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} />
           </div>
           <div>
-            <Label htmlFor="m-address">Address</Label>
+            <Label htmlFor="m-address">{t("adminCore.memberDetail.edit.address")}</Label>
             <Input id="m-address" value={editAddress} onChange={(e) => setEditAddress(e.target.value)} />
           </div>
           <div>
-            <Label htmlFor="m-notes">Notes</Label>
+            <Label htmlFor="m-notes">{t("common.notes")}</Label>
             <Input id="m-notes" value={editNotes} onChange={(e) => setEditNotes(e.target.value)} />
           </div>
           <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
             <Button variant="outline" onClick={() => setEditOpen(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={updateMutation.isPending}>
-              {updateMutation.isPending ? "Saving..." : "Save Profile"}
+              {updateMutation.isPending ? t("common.saving") : t("adminCore.memberDetail.edit.save")}
             </Button>
           </div>
         </form>
@@ -764,8 +759,8 @@ export default function AdminMemberDetailsPage() {
       <Modal
         open={loginModalOpen}
         onClose={() => setLoginModalOpen(false)}
-        title="Enable Member Login Access"
-        description="Creates or re-activates a MEMBER user account linked to this member profile."
+        title={t("adminCore.memberDetail.enableModal.title")}
+        description={t("adminCore.memberDetail.enableModal.desc")}
       >
         <form
           onSubmit={(e) => {
@@ -775,21 +770,21 @@ export default function AdminMemberDetailsPage() {
           className="space-y-4"
         >
           <div>
-            <Label htmlFor="enable-login-pass">Initial Password (Optional, 12–72 chars)</Label>
+            <Label htmlFor="enable-login-pass">{t("adminCore.memberDetail.enableModal.passwordLabel")}</Label>
             <Input
               id="enable-login-pass"
               type="password"
-              placeholder="Leave blank for OTP-only access"
+              placeholder={t("adminCore.memberDetail.enableModal.passwordPlaceholder")}
               value={loginPassword}
               onChange={(e) => setLoginPassword(e.target.value)}
             />
           </div>
           <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
             <Button variant="outline" onClick={() => setLoginModalOpen(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={enableLoginMutation.isPending}>
-              {enableLoginMutation.isPending ? "Enabling..." : "Enable Login"}
+              {enableLoginMutation.isPending ? t("adminCore.memberDetail.enableModal.enabling") : t("adminCore.memberDetail.enableModal.submit")}
             </Button>
           </div>
         </form>

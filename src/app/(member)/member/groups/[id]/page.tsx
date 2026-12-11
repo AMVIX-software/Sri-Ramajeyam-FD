@@ -13,10 +13,12 @@ import { groupsService } from "@/services/groups.service";
 import { obligationsService } from "@/services/collections.service";
 import { reportsService } from "@/services/reports.service";
 import { getErrorMessage } from "@/services/api-client";
+import { useAppPreferences } from "@/i18n/I18nContext";
 import { queryKeys } from "@/hooks/queries/query-keys";
 import { formatDateDDMMYYYY, formatPaiseToINR, triggerBlobDownload } from "@/lib/format";
 
 export default function MemberGroupDetailPage() {
+  const { t } = useAppPreferences();
   const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
   const groupId = params.id;
@@ -44,7 +46,7 @@ export default function MemberGroupDetailPage() {
         ? await reportsService.exportStatement("enrollments", "pdf", enrollmentId)
         : await reportsService.exportStatement("me", "pdf");
       triggerBlobDownload(file.blob, file.filename);
-      toast.success("Statement PDF downloaded.");
+      toast.success(t("memberPages.groupDetail.statementDownloaded"));
     } catch (err) {
       toast.error(getErrorMessage(err));
     }
@@ -52,7 +54,7 @@ export default function MemberGroupDetailPage() {
 
   if (groupQuery.isLoading || obligationsQuery.isLoading) {
     return (
-      <MemberShell title="Group Details">
+      <MemberShell title={t("memberPages.groupDetail.title")}>
         <LoadingState rows={5} />
       </MemberShell>
     );
@@ -60,7 +62,7 @@ export default function MemberGroupDetailPage() {
 
   if (groupQuery.isError && obligationsQuery.isError) {
     return (
-      <MemberShell title="Group Details">
+      <MemberShell title={t("memberPages.groupDetail.title")}>
         <ErrorState error={groupQuery.error} />
       </MemberShell>
     );
@@ -70,7 +72,7 @@ export default function MemberGroupDetailPage() {
   const obligations = obligationsQuery.data?.data ?? [];
 
   return (
-    <MemberShell title={grp?.name ?? "Enrollment Schedule"}>
+    <MemberShell title={grp?.name ?? t("memberPages.groupDetail.scheduleTitle")}>
       <div className="space-y-4">
         <Card>
           <CardContent className="flex flex-wrap items-center justify-between gap-3">
@@ -85,32 +87,34 @@ export default function MemberGroupDetailPage() {
                   </div>
                   <h2 className="text-lg font-bold mt-1">{grp.name}</h2>
                   <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                    Term: {grp.startMonth} → {grp.endMonth} • Base{" "}
-                    {formatPaiseToINR(grp.baseContributionPaise)} → Post-Payout{" "}
-                    {formatPaiseToINR(grp.postPayoutContributionPaise)}
+                    {t("memberPages.groupDetail.termLine", {
+                      start: grp.startMonth,
+                      end: grp.endMonth,
+                      base: formatPaiseToINR(grp.baseContributionPaise),
+                      post: formatPaiseToINR(grp.postPayoutContributionPaise),
+                    })}
                   </p>
                 </>
               ) : (
                 <p className="text-xs text-[var(--text-secondary)]">
-                  Installment obligations & statement view
+                  {t("memberPages.groupDetail.subtitle")}
                 </p>
               )}
             </div>
             <Button size="sm" onClick={() => void handleDownloadStatement()}>
-              <Download className="h-4 w-4" /> Download Statement PDF
+              <Download className="h-4 w-4" /> {t("memberPages.groupDetail.downloadStatement")}
             </Button>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle>My Contribution Installment Schedule ({obligations.length})</CardTitle>
+            <CardTitle>{t("memberPages.groupDetail.scheduleHeading", { count: obligations.length })}</CardTitle>
           </CardHeader>
           <CardContent className="divide-y divide-[var(--border-soft)] p-0">
             {obligations.length === 0 ? (
               <div className="p-5 text-xs text-[var(--text-secondary)]">
-                No contribution obligations found. For Fund Chit schedules & savings, visit{" "}
-                <strong>My Savings</strong>.
+                {t("memberPages.groupDetail.noObligations", { link: t("nav.mySavings") })}
               </div>
             ) : (
               obligations.map((o) => (
@@ -120,12 +124,14 @@ export default function MemberGroupDetailPage() {
                 >
                   <div>
                     <span className="font-semibold">
-                      Month {o.monthNumber} ({o.obligationMonth})
+                      {t("memberPages.groupDetail.monthLine", { month: o.monthNumber, label: o.obligationMonth })}
                     </span>
                     <span className="block text-[11px] text-[var(--text-secondary)]">
-                      Due: {formatDateDDMMYYYY(o.dueDate)}
+                      {t("memberPages.groupDetail.dueLine", { date: formatDateDDMMYYYY(o.dueDate) })}
                       {o.additionalContributionPaise > 0
-                        ? ` • Includes +${formatPaiseToINR(o.additionalContributionPaise)} post-payout`
+                        ? t("memberPages.groupDetail.includesPostPayout", {
+                            amount: formatPaiseToINR(o.additionalContributionPaise),
+                          })
                         : ""}
                     </span>
                   </div>

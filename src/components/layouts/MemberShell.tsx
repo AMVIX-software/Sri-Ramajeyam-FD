@@ -3,7 +3,6 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
 import {
   Home,
   Layers,
@@ -15,12 +14,12 @@ import {
   HandCoins,
   CalendarCheck2,
   LogOut,
+  Megaphone,
 } from "lucide-react";
 import { BrandLogo, DemoBanner, LanguageSwitcher, ThemeSwitcher } from "@/components/common/CommonUi";
 import { useAppPreferences } from "@/i18n/I18nContext";
 import { useAuth } from "@/providers/auth-provider";
-import { dashboardService } from "@/services/reports.service";
-import { queryKeys } from "@/hooks/queries/query-keys";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { cn } from "@/lib/utils";
 
 const MEMBER_DESKTOP_LINKS = [
@@ -31,6 +30,7 @@ const MEMBER_DESKTOP_LINKS = [
   { href: "/member/payouts", labelKey: "nav.payoutDetails", icon: HandCoins },
   { href: "/member/savings", labelKey: "nav.mySavings", icon: PiggyBank },
   { href: "/member/receipts", labelKey: "nav.receipts", icon: FileText },
+  { href: "/member/announcements", labelKey: "nav.announcements", icon: Megaphone },
   { href: "/member/notifications", labelKey: "nav.notifications", icon: Bell },
   { href: "/member/profile", labelKey: "nav.profile", icon: User },
 ];
@@ -54,14 +54,6 @@ export function MemberShell({
   const { t } = useAppPreferences();
   const { user, memberProfile, logout } = useAuth();
 
-  const upcomingQuery = useQuery({
-    queryKey: queryKeys.dashboard.member("upcoming-badge"),
-    queryFn: () => dashboardService.getMemberUpcomingPayments(),
-    enabled: Boolean(user && user.role === "MEMBER"),
-    staleTime: 60_000,
-  });
-
-  const dueCount = (upcomingQuery.data?.summary?.totalItems as number | undefined) ?? 0;
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg-canvas)] pb-20 md:pb-0">
@@ -77,24 +69,13 @@ export function MemberShell({
               <p className="text-[11px] text-[var(--text-secondary)] truncate">
                 {memberProfile
                   ? `${memberProfile.name} (${memberProfile.memberCode})`
-                  : user?.name ?? "Member Portal"}
+                  : user?.name ?? t("shared.shell.memberPortal")}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            <Link
-              href="/member/notifications"
-              aria-label="Upcoming dues and alerts"
-              className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-soft)] bg-[var(--surface)] text-[var(--text-secondary)]"
-            >
-              <Bell className="h-4 w-4" />
-              {dueCount > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#DC2626] px-1 text-[10px] font-bold text-white">
-                  {dueCount > 99 ? "99+" : dueCount}
-                </span>
-              )}
-            </Link>
+            <NotificationBell allHref="/member/notifications" />
             <LanguageSwitcher />
             <ThemeSwitcher />
           </div>
@@ -142,7 +123,7 @@ export function MemberShell({
       </div>
 
       <nav
-        aria-label="Member mobile navigation"
+        aria-label={t("shared.shell.memberMobileNav")}
         className="no-print fixed bottom-0 left-0 right-0 z-40 border-t border-[var(--border-soft)] bg-[var(--surface)]/95 backdrop-blur-md md:hidden"
       >
         <div className="grid grid-cols-5 h-16">

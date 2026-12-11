@@ -9,7 +9,7 @@ import { getErrorMessage } from "@/services/api-client";
 import { cn } from "@/lib/utils";
 
 export function BrandLogo({ compact = false }: { compact?: boolean }) {
-  const { locale } = useAppPreferences();
+  const { locale, t } = useAppPreferences();
   return (
     <div className="flex items-center gap-2.5 min-w-0">
       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#166534] text-white shadow-xs ring-2 ring-[#C9A227]/60">
@@ -18,10 +18,10 @@ export function BrandLogo({ compact = false }: { compact?: boolean }) {
       {!compact && (
         <div className="min-w-0">
           <div className="truncate text-sm font-bold text-[var(--text-primary)] leading-tight">
-            {locale === "ta" ? "ஸ்ரீ ராமஜெயம்" : "Sri Ramajeyam"}
+            {locale === "ta" ? t("shared.shell.brandNameTa") : t("app.name")}
           </div>
           <div className="truncate text-[11px] font-medium text-[#C9A227]">
-            {locale === "ta" ? "சிறுசேமிப்பு சீட்டு" : "Save Together. Grow Together."}
+            {locale === "ta" ? t("shared.shell.brandTaglineTa") : t("app.tagline")}
           </div>
         </div>
       )}
@@ -30,7 +30,7 @@ export function BrandLogo({ compact = false }: { compact?: boolean }) {
 }
 
 export function LanguageSwitcher({ className }: { className?: string }) {
-  const { locale, setLocale } = useAppPreferences();
+  const { locale, setLocale, t } = useAppPreferences();
   return (
     <div
       className={cn(
@@ -38,7 +38,7 @@ export function LanguageSwitcher({ className }: { className?: string }) {
         className,
       )}
       role="group"
-      aria-label="Language switcher"
+      aria-label={t("shared.shell.languageSwitcher")}
     >
       <span className="hidden sm:inline-flex items-center px-1.5 text-[var(--text-secondary)]">
         <Languages className="h-3.5 w-3.5" />
@@ -72,12 +72,12 @@ export function LanguageSwitcher({ className }: { className?: string }) {
 }
 
 export function ThemeSwitcher() {
-  const { theme, toggleTheme } = useAppPreferences();
+  const { theme, toggleTheme, t } = useAppPreferences();
   return (
     <button
       type="button"
       onClick={toggleTheme}
-      aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
+      aria-label={theme === "light" ? t("shared.shell.switchToDark") : t("shared.shell.switchToLight")}
       className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-soft)] bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
     >
       {theme === "light" ? (
@@ -90,19 +90,17 @@ export function ThemeSwitcher() {
 }
 
 export function DemoBanner() {
-  const { locale } = useAppPreferences();
+  const { t } = useAppPreferences();
   return (
     <div className="no-print flex flex-wrap items-center justify-between gap-2 bg-[#14532D] px-4 py-1.5 text-xs text-emerald-50">
       <div className="flex items-center gap-2">
         <ShieldCheck className="h-3.5 w-3.5 text-[#C9A227] shrink-0" />
         <span>
-          {locale === "ta"
-            ? "அழைப்பின் அடிப்படையிலான தனியார் சேமிப்பு தளம் • நேரடி API இணைப்பு"
-            : "Sri Ramajeyam Private Chit & Savings Portal • Connected to Backend API"}
+          {t("shared.shell.bannerText")}
         </span>
       </div>
       <div className="flex items-center gap-2 text-[11px] text-emerald-200">
-        <span>WhatsApp: Disabled • Payment Gateway: Disabled</span>
+        <span>{t("shared.shell.bannerDisabled")}</span>
       </div>
     </div>
   );
@@ -205,7 +203,7 @@ export function LoadingState({ rows = 4 }: { rows?: number }) {
 }
 
 export function ErrorState({
-  title = "Unable to load data",
+  title,
   error,
   onRetry,
 }: {
@@ -213,12 +211,13 @@ export function ErrorState({
   error: unknown;
   onRetry?: () => void;
 }) {
+  const { t } = useAppPreferences();
   return (
     <div className="rounded-2xl border border-red-200 dark:border-red-900 bg-red-50/70 dark:bg-red-950/30 p-5 flex flex-wrap items-center justify-between gap-4">
       <div className="flex items-start gap-3">
         <AlertCircle className="h-5 w-5 text-[#DC2626] shrink-0 mt-0.5" />
         <div>
-          <h3 className="text-sm font-semibold text-red-900 dark:text-red-200">{title}</h3>
+          <h3 className="text-sm font-semibold text-red-900 dark:text-red-200">{title ?? t("common.unableToLoad")}</h3>
           <p className="text-xs text-red-700 dark:text-red-300 mt-0.5">
             {getErrorMessage(error)}
           </p>
@@ -226,7 +225,7 @@ export function ErrorState({
       </div>
       {onRetry && (
         <Button variant="outline" size="sm" onClick={onRetry}>
-          <RefreshCw className="h-3.5 w-3.5" /> Retry
+          <RefreshCw className="h-3.5 w-3.5" /> {t("common.retry")}
         </Button>
       )}
     </div>
@@ -240,7 +239,7 @@ export function ConfirmDialog({
   title,
   description,
   details,
-  confirmLabel = "Confirm",
+  confirmLabel,
   confirmVariant = "primary",
   loading = false,
   children,
@@ -256,6 +255,7 @@ export function ConfirmDialog({
   loading?: boolean;
   children?: React.ReactNode;
 }) {
+  const { t } = useAppPreferences();
   return (
     <Modal open={open} onClose={onClose} title={title} description={description}>
       <div className="space-y-4">
@@ -274,10 +274,10 @@ export function ConfirmDialog({
         {children}
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
           <Button variant="outline" onClick={onClose} disabled={loading}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button variant={confirmVariant} onClick={onConfirm} disabled={loading}>
-            {loading ? "Processing..." : confirmLabel}
+            {loading ? t("common.processing") : (confirmLabel ?? t("common.confirm"))}
           </Button>
         </div>
       </div>

@@ -187,6 +187,23 @@ export const queryKeys = {
     all: ["audit-logs"] as const,
     list: (filters?: Record<string, unknown>) => ["audit-logs", "list", filters ?? {}] as const,
   },
+  notifications: {
+    all: ["notifications"] as const,
+    list: (filters?: Record<string, unknown>) => ["notifications", "list", filters ?? {}] as const,
+    unreadCount: ["notifications", "unread-count"] as const,
+  },
+  announcements: {
+    all: ["announcements"] as const,
+    list: (filters?: Record<string, unknown>) => ["announcements", "list", filters ?? {}] as const,
+    mine: (filters?: Record<string, unknown>) => ["announcements", "me", filters ?? {}] as const,
+    detail: (id: string) => ["announcements", "detail", id] as const,
+    targetGroups: ["announcements", "target-groups"] as const,
+  },
+  settings: {
+    organization: ["settings", "organization"] as const,
+    preferences: ["settings", "preferences"] as const,
+    profile: ["settings", "profile"] as const,
+  },
   ledger: {
     all: ["ledger"] as const,
     list: (filters?: Record<string, unknown>) => ["ledger", "list", filters ?? {}] as const,

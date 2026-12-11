@@ -13,6 +13,7 @@ import { membersService } from "@/services/members.service";
 import { getErrorMessage } from "@/services/api-client";
 import { getTodayIstDate, normalizeIndianPhoneToE164 } from "@/lib/format";
 import { queryKeys } from "@/hooks/queries/query-keys";
+import { useAppPreferences } from "@/i18n/I18nContext";
 import type { z } from "zod";
 
 type MemberFormValues = z.input<typeof memberFormSchema>;
@@ -20,6 +21,7 @@ type MemberFormValues = z.input<typeof memberFormSchema>;
 export default function AddMemberPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { t } = useAppPreferences();
 
   const {
     register,
@@ -39,7 +41,7 @@ export default function AddMemberPage() {
   const createMutation = useMutation({
     mutationFn: (values: MemberFormValues) => {
       const phone = normalizeIndianPhoneToE164(values.phoneNumber);
-      if (!phone) throw new Error("Invalid member mobile number");
+      if (!phone) throw new Error(t("adminCore.members.form.invalidMobile"));
       const nomineePhone = values.nomineePhoneNumber
         ? normalizeIndianPhoneToE164(values.nomineePhoneNumber) ?? undefined
         : undefined;
@@ -58,28 +60,28 @@ export default function AddMemberPage() {
       });
     },
     onSuccess: (created) => {
-      toast.success(`Member ${created.memberCode} (${created.name}) created successfully.`);
+      toast.success(t("adminCore.members.form.created", { code: created.memberCode, name: created.name }));
       void queryClient.invalidateQueries({ queryKey: queryKeys.members.all });
       void queryClient.invalidateQueries({ queryKey: queryKeys.users.all });
       router.push(`/admin/members/${created.id}`);
     },
-    onError: (err) => toast.error(getErrorMessage(err, "Failed to create member.")),
+    onError: (err) => toast.error(getErrorMessage(err, t("adminCore.members.form.createFailed"))),
   });
 
   return (
     <AdminShell
-      title="Add Member"
+      title={t("pages.addMember")}
       breadcrumbs={[
-        { label: "Dashboard", href: "/admin/dashboard" },
-        { label: "Members", href: "/admin/members" },
-        { label: "Add Member" },
+        { label: t("nav.dashboard"), href: "/admin/dashboard" },
+        { label: t("nav.members"), href: "/admin/members" },
+        { label: t("pages.addMember") },
       ]}
     >
       <div className="max-w-2xl">
         <Card>
           <CardContent>
             <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50/70 dark:bg-emerald-950/30 dark:border-emerald-900 p-3 text-xs text-[#14532D] dark:text-emerald-200">
-              Privacy Note: Do not enter Aadhaar, PAN, or government identity numbers. Financial membership and portal login access remain cleanly separated.
+              {t("adminCore.members.form.privacy")}
             </div>
             <form
               onSubmit={handleSubmit((vals) => createMutation.mutate(vals))}
@@ -88,14 +90,14 @@ export default function AddMemberPage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <Label htmlFor="name" required>
-                    Full Name
+                    {t("pages.fullName")}
                   </Label>
                   <Input id="name" placeholder="e.g. Balasubramanian R" {...register("name")} />
                   {errors.name && <p className="mt-1 text-xs text-[#DC2626]">{errors.name.message}</p>}
                 </div>
                 <div>
                   <Label htmlFor="phoneNumber" required>
-                    Mobile Number (10 digits)
+                    {t("adminCore.members.form.mobile10")}
                   </Label>
                   <Input
                     id="phoneNumber"
@@ -108,13 +110,13 @@ export default function AddMemberPage() {
                   )}
                 </div>
                 <div>
-                  <Label htmlFor="email">Email Address (Optional)</Label>
+                  <Label htmlFor="email">{t("adminCore.members.form.emailOptional")}</Label>
                   <Input id="email" type="email" {...register("email")} />
                   {errors.email && <p className="mt-1 text-xs text-[#DC2626]">{errors.email.message}</p>}
                 </div>
                 <div>
                   <Label htmlFor="joinedAt" required>
-                    Joining Date
+                    {t("pages.joiningDate")}
                   </Label>
                   <Input id="joinedAt" type="date" {...register("joinedAt")} />
                   {errors.joinedAt && (
@@ -124,7 +126,7 @@ export default function AddMemberPage() {
               </div>
 
               <div>
-                <Label htmlFor="address">Address (Optional)</Label>
+                <Label htmlFor="address">{t("adminCore.members.form.addressOptional")}</Label>
                 <Input id="address" {...register("address")} />
                 {errors.address && (
                   <p className="mt-1 text-xs text-[#DC2626]">{errors.address.message}</p>
@@ -133,15 +135,15 @@ export default function AddMemberPage() {
 
               <div className="grid gap-4 sm:grid-cols-3 pt-2 border-t border-[var(--border-soft)]">
                 <div>
-                  <Label htmlFor="nomineeName">Nominee Name (Optional)</Label>
+                  <Label htmlFor="nomineeName">{t("adminCore.members.form.nomineeNameOptional")}</Label>
                   <Input id="nomineeName" {...register("nomineeName")} />
                 </div>
                 <div>
-                  <Label htmlFor="nomineeRelationship">Relationship (Optional)</Label>
-                  <Input id="nomineeRelationship" placeholder="Spouse / Son / Daughter" {...register("nomineeRelationship")} />
+                  <Label htmlFor="nomineeRelationship">{t("adminCore.members.form.relationshipOptional")}</Label>
+                  <Input id="nomineeRelationship" placeholder={t("adminCore.members.form.relationshipPlaceholder")} {...register("nomineeRelationship")} />
                 </div>
                 <div>
-                  <Label htmlFor="nomineePhoneNumber">Nominee Mobile (Optional)</Label>
+                  <Label htmlFor="nomineePhoneNumber">{t("adminCore.members.form.nomineeMobileOptional")}</Label>
                   <Input id="nomineePhoneNumber" inputMode="tel" {...register("nomineePhoneNumber")} />
                   {errors.nomineePhoneNumber && (
                     <p className="mt-1 text-xs text-[#DC2626]">
@@ -152,7 +154,7 @@ export default function AddMemberPage() {
               </div>
 
               <div>
-                <Label htmlFor="notes">Notes (Optional)</Label>
+                <Label htmlFor="notes">{t("adminCore.members.form.notesOptional")}</Label>
                 <Textarea id="notes" {...register("notes")} />
                 {errors.notes && <p className="mt-1 text-xs text-[#DC2626]">{errors.notes.message}</p>}
               </div>
@@ -164,16 +166,16 @@ export default function AddMemberPage() {
                     className="h-4 w-4 accent-[#166534]"
                     {...register("enableLogin")}
                   />
-                  <span>Enable member portal login access for this member</span>
+                  <span>{t("adminCore.members.form.enableLogin")}</span>
                 </label>
 
                 {enableLogin && (
                   <div>
-                    <Label htmlFor="password">Optional Password (12–72 chars, leave blank for OTP login)</Label>
+                    <Label htmlFor="password">{t("adminCore.members.form.passwordLabel")}</Label>
                     <Input
                       id="password"
                       type="password"
-                      placeholder="Optional password (otherwise member uses OTP)"
+                      placeholder={t("adminCore.members.form.passwordPlaceholder")}
                       {...register("password")}
                     />
                     {errors.password && (
@@ -185,10 +187,10 @@ export default function AddMemberPage() {
 
               <div className="flex items-center justify-end gap-2 pt-2">
                 <Button variant="outline" onClick={() => router.back()}>
-                  Cancel
+                  {t("common.cancel")}
                 </Button>
                 <Button type="submit" disabled={createMutation.isPending}>
-                  {createMutation.isPending ? "Creating..." : "Create Member"}
+                  {createMutation.isPending ? t("adminCore.members.form.creating") : t("adminCore.members.form.submit")}
                 </Button>
               </div>
             </form>

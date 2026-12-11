@@ -6,6 +6,7 @@ import ta from "@/messages/ta.json";
 import type { Locale, ThemeMode } from "@/types/domain";
 
 type Dictionary = typeof en;
+export type TranslationParams = Record<string, string | number | null | undefined>;
 
 const dictionaries: Record<Locale, Dictionary> = { en, ta };
 
@@ -13,7 +14,10 @@ interface AppContextValue {
   locale: Locale;
   setLocale: (locale: Locale) => void;
   toggleLocale: () => void;
-  t: (path: string) => string;
+  /** Translate a dotted key; `{name}` placeholders are replaced from params. Missing keys return the key. */
+  t: (path: string, params?: TranslationParams) => string;
+  /** True when the key exists in the active dictionary. */
+  hasKey: (path: string) => boolean;
   dict: Dictionary;
   theme: ThemeMode;
   setTheme: (theme: ThemeMode) => void;
@@ -33,6 +37,14 @@ function resolveKey(obj: Record<string, unknown>, path: string): string {
     }
   }
   return typeof current === "string" ? current : path;
+}
+
+function interpolate(text: string, params?: TranslationParams): string {
+  if (!params) return text;
+  return text.replace(/\{(\w+)\}/g, (match, key: string) => {
+    const value = params[key];
+    return value === null || value === undefined ? match : String(value);
+  });
 }
 
 export function AppPreferencesProvider({
@@ -76,7 +88,17 @@ export function AppPreferencesProvider({
   }, [theme, setTheme]);
 
   const t = useCallback(
-    (path: string) => resolveKey(dictionaries[locale] as unknown as Record<string, unknown>, path),
+    (path: string, params?: TranslationParams) =>
+      interpolate(
+        resolveKey(dictionaries[locale] as unknown as Record<string, unknown>, path),
+        params
+      ),
+    [locale]
+  );
+
+  const hasKey = useCallback(
+    (path: string) =>
+      resolveKey(dictionaries[locale] as unknown as Record<string, unknown>, path) !== path,
     [locale]
   );
 
@@ -87,6 +109,7 @@ export function AppPreferencesProvider({
         setLocale,
         toggleLocale,
         t,
+        hasKey,
         dict: dictionaries[locale],
         theme,
         setTheme,

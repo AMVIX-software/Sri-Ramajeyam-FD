@@ -14,10 +14,10 @@ import { useAppPreferences } from "@/i18n/I18nContext";
 import { cn } from "@/lib/utils";
 
 const FUND_TABS = [
-  { id: "terms", label: "Groups, Terms & Calendar" },
-  { id: "collections", label: "Enrollments, Savings & Penalties" },
-  { id: "financing", label: "Fund Requests, Distributions & Interest" },
-  { id: "maturity", label: "Savings Interest, Maturity, Early Exit & Expenses" },
+  { id: "terms", labelKey: "fundChitAdmin.page.tabs.terms" },
+  { id: "collections", labelKey: "fundChitAdmin.page.tabs.collections" },
+  { id: "financing", labelKey: "fundChitAdmin.page.tabs.financing" },
+  { id: "maturity", labelKey: "fundChitAdmin.page.tabs.maturity" },
 ] as const;
 
 type FundTab = (typeof FUND_TABS)[number]["id"];
@@ -60,8 +60,9 @@ export default function AdminFundChitPage() {
     >
       <div className="space-y-5">
         <div className="rounded-xl border border-amber-200 bg-amber-50/70 dark:bg-amber-950/30 dark:border-amber-900 p-3.5 text-xs text-amber-900 dark:text-amber-200">
-          Fund Chit is one unified product supporting <strong>AMAVASAI</strong>,{" "}
-          <strong>POURNAMI</strong>, and <strong>MONTHLY</strong> collection schedules across independent consecutive terms.
+          {t("fundChitAdmin.page.bannerPrefix")} <strong>{t("status.AMAVASAI")}</strong>,{" "}
+          <strong>{t("status.POURNAMI")}</strong> {t("fundChitAdmin.page.bannerAnd")}{" "}
+          <strong>{t("status.MONTHLY")}</strong> {t("fundChitAdmin.page.bannerSuffix")}
         </div>
 
         <div className="flex overflow-x-auto gap-1.5 border-b border-[var(--border-soft)] pb-2">
@@ -77,7 +78,7 @@ export default function AdminFundChitPage() {
                   : "text-[var(--text-secondary)] hover:bg-slate-100 dark:hover:bg-slate-800",
               )}
             >
-              {tab.label}
+              {t(tab.labelKey)}
             </button>
           ))}
         </div>

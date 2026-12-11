@@ -14,6 +14,7 @@ import { createRegularGroupSchema } from "@/lib/validators/schemas";
 import { groupsService } from "@/services/groups.service";
 import { getErrorMessage } from "@/services/api-client";
 import { queryKeys } from "@/hooks/queries/query-keys";
+import { useAppPreferences } from "@/i18n/I18nContext";
 import { formatDateDDMMYYYY, formatPaiseToINR, rupeesToPaise } from "@/lib/format";
 import type { SchedulePreviewView } from "@/types/backend";
 import type { z } from "zod";
@@ -21,6 +22,7 @@ import type { z } from "zod";
 type CreateRegularGroupValues = z.infer<typeof createRegularGroupSchema>;
 
 export default function CreateGroupPage() {
+  const { t } = useAppPreferences();
   const router = useRouter();
   const queryClient = useQueryClient();
   const [preview, setPreview] = useState<SchedulePreviewView | null>(null);
@@ -56,7 +58,7 @@ export default function CreateGroupPage() {
         baseContributionPaise === null ||
         monthlyInterestPaise === null
       ) {
-        throw new Error("Enter valid positive rupee values.");
+        throw new Error(t("adminOps.groupNew.errPositiveRupee"));
       }
       return groupsService.previewSchedule({
         initialPayoutPaise,
@@ -69,7 +71,7 @@ export default function CreateGroupPage() {
     },
     onSuccess: (data) => {
       setPreview(data);
-      toast.success("Backend payout schedule preview generated.");
+      toast.success(t("adminOps.groupNew.previewGenerated"));
     },
     onError: (err) => toast.error(getErrorMessage(err)),
   });
@@ -84,7 +86,7 @@ export default function CreateGroupPage() {
         baseContributionPaise === null ||
         monthlyInterestPaise === null
       ) {
-        throw new Error("Enter valid rupee values.");
+        throw new Error(t("adminOps.groupNew.errRupee"));
       }
       return groupsService.create({
         groupCode: v.groupCode?.trim() || undefined,
@@ -100,7 +102,7 @@ export default function CreateGroupPage() {
       });
     },
     onSuccess: (created) => {
-      toast.success(`Group ${created.groupCode} created in DRAFT status.`);
+      toast.success(t("adminOps.groupNew.created", { code: created.groupCode }));
       void queryClient.invalidateQueries({ queryKey: queryKeys.groups.all });
       router.push(`/admin/groups/${created.id}`);
     },
@@ -109,20 +111,20 @@ export default function CreateGroupPage() {
 
   return (
     <AdminShell
-      title="Create Regular Chit Group"
+      title={t("adminOps.groupNew.title")}
       breadcrumbs={[
-        { label: "Dashboard", href: "/admin/dashboard" },
-        { label: "Groups", href: "/admin/groups" },
-        { label: "Create Group" },
+        { label: t("nav.dashboard"), href: "/admin/dashboard" },
+        { label: t("nav.groups"), href: "/admin/groups" },
+        { label: t("adminOps.groupNew.breadcrumb") },
       ]}
     >
       <div className="space-y-4">
         <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 dark:bg-emerald-950/30 dark:border-emerald-900 p-3 text-xs text-[#14532D] dark:text-emerald-200 flex flex-wrap items-center justify-between gap-2">
           <span>
-            Duration defines the chit term only — Regular Chit groups support unlimited member enrollments and multiple slots per member. Looking to create a Fund Chit (Amavasai / Pournami / Monthly) group?
+            {t("adminOps.groupNew.infoBanner")}
           </span>
           <Link href="/admin/savings" className="font-semibold underline">
-            Open Fund Chit Creation →
+            {t("adminOps.groupNew.openFundCreation")}
           </Link>
         </div>
 
@@ -130,7 +132,7 @@ export default function CreateGroupPage() {
           <div className="lg:col-span-7">
             <Card>
               <CardHeader>
-                <CardTitle>Regular Chit Configuration (DRAFT)</CardTitle>
+                <CardTitle>{t("adminOps.groupNew.configTitle")}</CardTitle>
               </CardHeader>
               <CardContent>
                 <form
@@ -139,19 +141,19 @@ export default function CreateGroupPage() {
                 >
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div>
-                      <Label htmlFor="groupCode">Group Code (Optional, auto-generated if empty)</Label>
-                      <Input id="groupCode" placeholder="e.g. SRJ-CHIT-25M" {...register("groupCode")} />
+                      <Label htmlFor="groupCode">{t("adminOps.groupNew.groupCode")}</Label>
+                      <Input id="groupCode" placeholder={t("adminOps.groupNew.groupCodePlaceholder")} {...register("groupCode")} />
                       {errors.groupCode && (
                         <p className="mt-1 text-xs text-[#DC2626]">{errors.groupCode.message}</p>
                       )}
                     </div>
                     <div>
                       <Label htmlFor="name" required>
-                        Group Name
+                        {t("adminOps.groupNew.groupName")}
                       </Label>
                       <Input
                         id="name"
-                        placeholder="e.g. Sri Ramajeyam Regular Chit"
+                        placeholder={t("adminOps.groupNew.groupNamePlaceholder")}
                         {...register("name")}
                       />
                       {errors.name && (
@@ -163,7 +165,7 @@ export default function CreateGroupPage() {
                   <div className="grid gap-4 sm:grid-cols-3">
                     <div>
                       <Label htmlFor="initialPayoutRupees" required>
-                        Initial Payout (₹)
+                        {t("adminOps.groupNew.initialPayout")}
                       </Label>
                       <Input
                         id="initialPayoutRupees"
@@ -179,7 +181,7 @@ export default function CreateGroupPage() {
                     </div>
                     <div>
                       <Label htmlFor="baseContributionRupees" required>
-                        Base Contribution (₹)
+                        {t("adminOps.groupNew.baseContribution")}
                       </Label>
                       <Input
                         id="baseContributionRupees"
@@ -195,7 +197,7 @@ export default function CreateGroupPage() {
                     </div>
                     <div>
                       <Label htmlFor="monthlyInterestRupees" required>
-                        Monthly Increment / Interest (₹)
+                        {t("adminOps.groupNew.monthlyIncrement")}
                       </Label>
                       <Input
                         id="monthlyInterestRupees"
@@ -214,7 +216,7 @@ export default function CreateGroupPage() {
                   <div className="grid gap-4 sm:grid-cols-3">
                     <div>
                       <Label htmlFor="durationMonths" required>
-                        Duration (Months)
+                        {t("adminOps.groupNew.durationMonths")}
                       </Label>
                       <Input id="durationMonths" type="number" {...register("durationMonths")} />
                       {errors.durationMonths && (
@@ -225,7 +227,7 @@ export default function CreateGroupPage() {
                     </div>
                     <div>
                       <Label htmlFor="startMonth" required>
-                        Start Month (YYYY-MM)
+                        {t("adminOps.groupNew.startMonth")}
                       </Label>
                       <Input id="startMonth" placeholder="2026-12" {...register("startMonth")} />
                       {errors.startMonth && (
@@ -234,7 +236,7 @@ export default function CreateGroupPage() {
                     </div>
                     <div>
                       <Label htmlFor="dueDay" required>
-                        Due Day (1–28)
+                        {t("adminOps.groupNew.dueDay")}
                       </Label>
                       <Input id="dueDay" type="number" min={1} max={28} {...register("dueDay")} />
                       {errors.dueDay && (
@@ -244,7 +246,7 @@ export default function CreateGroupPage() {
                   </div>
 
                   <div>
-                    <Label htmlFor="description">Description / Notes</Label>
+                    <Label htmlFor="description">{t("adminOps.groupNew.description")}</Label>
                     <Textarea id="description" {...register("description")} />
                   </div>
 
@@ -256,10 +258,10 @@ export default function CreateGroupPage() {
                       onClick={() => previewMutation.mutate()}
                     >
                       <Calculator className="h-4 w-4" />
-                      {previewMutation.isPending ? "Calculating..." : "Preview Backend Schedule"}
+                      {previewMutation.isPending ? t("adminOps.groupNew.calculating") : t("adminOps.groupNew.previewButton")}
                     </Button>
                     <Button type="submit" disabled={createMutation.isPending}>
-                      {createMutation.isPending ? "Creating..." : "Create Draft Group"}
+                      {createMutation.isPending ? t("adminOps.groupNew.creating") : t("adminOps.groupNew.createDraft")}
                     </Button>
                   </div>
                 </form>
@@ -272,38 +274,38 @@ export default function CreateGroupPage() {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <Calculator className="h-4 w-4 text-[#166534]" />
-                  <span>Authoritative Schedule Preview</span>
+                  <span>{t("adminOps.groupNew.previewTitle")}</span>
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 {!preview ? (
                   <p className="text-xs text-[var(--text-secondary)]">
-                    Click <strong>Preview Backend Schedule</strong> to validate payout amounts and contribution rules directly on the backend calculation engine before saving.
+                    {t("adminOps.groupNew.previewHint")}
                   </p>
                 ) : (
                   <>
                     <div className="grid grid-cols-2 gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 dark:bg-emerald-950/30 dark:border-emerald-900 p-3 text-xs">
                       <div>
-                        <span className="text-[var(--text-secondary)] block">Before/During Payout</span>
+                        <span className="text-[var(--text-secondary)] block">{t("adminOps.groupNew.beforePayout")}</span>
                         <span className="font-bold text-[#166534] tabular-nums">
-                          {formatPaiseToINR(preview.baseContributionPaise)}/mo
+                          {t("adminOps.groupNew.perMonth", { amount: formatPaiseToINR(preview.baseContributionPaise) })}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[var(--text-secondary)] block">After Actual Payout</span>
+                        <span className="text-[var(--text-secondary)] block">{t("adminOps.groupNew.afterPayout")}</span>
                         <span className="font-bold text-[#D97706] tabular-nums">
-                          {formatPaiseToINR(preview.postPayoutContributionPaise)}/mo
+                          {t("adminOps.groupNew.perMonth", { amount: formatPaiseToINR(preview.postPayoutContributionPaise) })}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[var(--text-secondary)] block">First → Final Payout</span>
+                        <span className="text-[var(--text-secondary)] block">{t("adminOps.groupNew.firstFinalPayout")}</span>
                         <span className="font-bold tabular-nums">
                           {formatPaiseToINR(preview.firstMonthPayoutPaise)} →{" "}
                           {formatPaiseToINR(preview.finalMonthPayoutPaise)}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[var(--text-secondary)] block">End Month</span>
+                        <span className="text-[var(--text-secondary)] block">{t("adminOps.groupNew.endMonth")}</span>
                         <span className="font-bold tabular-nums">{preview.endMonth}</span>
                       </div>
                     </div>
@@ -312,9 +314,9 @@ export default function CreateGroupPage() {
                       <table className="w-full text-left text-xs">
                         <thead className="sticky top-0 bg-slate-50 dark:bg-slate-900 border-b border-[var(--border-soft)]">
                           <tr>
-                            <th className="px-3 py-2">Month</th>
-                            <th className="px-3 py-2">Due Date</th>
-                            <th className="px-3 py-2 text-right">Applicable Payout</th>
+                            <th className="px-3 py-2">{t("common.month")}</th>
+                            <th className="px-3 py-2">{t("adminOps.groupNew.dueDate")}</th>
+                            <th className="px-3 py-2 text-right">{t("adminOps.groupNew.applicablePayout")}</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[var(--border-soft)]">

@@ -37,6 +37,7 @@ import {
   rupeesToPaise,
   triggerBlobDownload,
 } from "@/lib/format";
+import { useAppPreferences } from "@/i18n/I18nContext";
 import { cn } from "@/lib/utils";
 import type {
   BackendPaymentMethod,
@@ -46,6 +47,7 @@ import type {
 } from "@/types/backend";
 
 export default function AdminBorrowingsPage() {
+  const { t, hasKey } = useAppPreferences();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<"agreements" | "sources" | "interest" | "intergroup">("agreements");
 
@@ -140,7 +142,7 @@ export default function AdminBorrowingsPage() {
         phoneNumber: fsPhone.trim() || undefined,
       }),
     onSuccess: (created) => {
-      toast.success(`Funding source ${created.fundingSourceCode} added.`);
+      toast.success(t("adminFinance.borrowings.sourceAdded", { code: created.fundingSourceCode }));
       setFsOpen(false);
       setFsName("");
       setFsPhone("");
@@ -152,7 +154,7 @@ export default function AdminBorrowingsPage() {
   const createBorMutation = useMutation({
     mutationFn: () => {
       const principalPaise = rupeesToPaise(borAmount);
-      if (!principalPaise || principalPaise <= 0) throw new Error("Invalid principal amount");
+      if (!principalPaise || principalPaise <= 0) throw new Error(t("adminFinance.borrowings.errInvalidPrincipal"));
       return borrowingsService.create({
         borrowingGroupId: borGroupId,
         sourceType: "EXTERNAL",
@@ -166,7 +168,7 @@ export default function AdminBorrowingsPage() {
       });
     },
     onSuccess: (created) => {
-      toast.success(`Borrowing agreement ${created.borrowingCode} created in PENDING status.`);
+      toast.success(t("adminFinance.borrowings.agreementCreated", { code: created.borrowingCode }));
       setBorOpen(false);
       invalidateAll();
     },
@@ -176,7 +178,7 @@ export default function AdminBorrowingsPage() {
   const approveBorMutation = useMutation({
     mutationFn: (id: string) => borrowingsService.approve(id, "Approved by admin"),
     onSuccess: () => {
-      toast.success("Borrowing approved. Approved principal is not cash until drawn down.");
+      toast.success(t("adminFinance.borrowings.approved"));
       invalidateAll();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -185,7 +187,7 @@ export default function AdminBorrowingsPage() {
   const closeDrawdownMutation = useMutation({
     mutationFn: (id: string) => borrowingsService.closeDrawdown(id, "Remaining drawdown closed"),
     onSuccess: () => {
-      toast.success("Remaining undrawn borrowing facility closed.");
+      toast.success(t("adminFinance.borrowings.drawdownClosed"));
       invalidateAll();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -194,7 +196,7 @@ export default function AdminBorrowingsPage() {
   const closeAgreementMutation = useMutation({
     mutationFn: (id: string) => borrowingsService.closeAgreement(id, "Full settlement complete"),
     onSuccess: () => {
-      toast.success("Borrowing agreement formally closed.");
+      toast.success(t("adminFinance.borrowings.agreementClosed"));
       invalidateAll();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -202,9 +204,9 @@ export default function AdminBorrowingsPage() {
 
   const receiptMutation = useMutation({
     mutationFn: () => {
-      if (!receiptTarget) throw new Error("No borrowing selected");
+      if (!receiptTarget) throw new Error(t("adminFinance.borrowings.errNoBorrowing"));
       const amtPaise = rupeesToPaise(recAmt);
-      if (!amtPaise || amtPaise <= 0) throw new Error("Enter positive drawdown amount");
+      if (!amtPaise || amtPaise <= 0) throw new Error(t("adminFinance.borrowings.errDrawdownAmount"));
       return borrowingsService.recordReceipt(
         receiptTarget.id,
         {
@@ -217,7 +219,7 @@ export default function AdminBorrowingsPage() {
       );
     },
     onSuccess: (res) => {
-      toast.success(`Borrowing receipt ${res.borrowingReceiptCode} recorded.`);
+      toast.success(t("adminFinance.borrowings.receiptRecorded", { code: res.borrowingReceiptCode }));
       setReceiptTarget(null);
       setRecKey("");
       invalidateAll();
@@ -227,9 +229,9 @@ export default function AdminBorrowingsPage() {
 
   const repayMutation = useMutation({
     mutationFn: () => {
-      if (!repayTarget) throw new Error("No borrowing selected");
+      if (!repayTarget) throw new Error(t("adminFinance.borrowings.errNoBorrowing"));
       const amtPaise = rupeesToPaise(repayAmt);
-      if (!amtPaise || amtPaise <= 0) throw new Error("Enter positive repayment amount");
+      if (!amtPaise || amtPaise <= 0) throw new Error(t("adminFinance.borrowings.errRepaymentAmount"));
       return borrowingsService.repayPrincipal(
         repayTarget.id,
         {
@@ -242,7 +244,7 @@ export default function AdminBorrowingsPage() {
       );
     },
     onSuccess: (res) => {
-      toast.success(`Principal repayment ${res.repaymentCode} posted.`);
+      toast.success(t("adminFinance.borrowings.repaymentPosted", { code: res.repaymentCode }));
       setRepayTarget(null);
       setRepayKey("");
       invalidateAll();
@@ -253,7 +255,9 @@ export default function AdminBorrowingsPage() {
   const generateInterestMutation = useMutation({
     mutationFn: () => borrowingInterestService.generate({}, generateIdempotencyKey("bint")),
     onSuccess: (res) => {
-      toast.success(`Generated ${res.generatedCount} interest obligation(s) for ${res.targetPeriod}.`);
+      toast.success(
+        t("adminFinance.borrowings.interestGenerated", { count: String(res.generatedCount), period: res.targetPeriod }),
+      );
       invalidateAll();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -261,9 +265,9 @@ export default function AdminBorrowingsPage() {
 
   const payInterestMutation = useMutation({
     mutationFn: () => {
-      if (!payIntBorrowing || !payIntDueId) throw new Error("Select borrowing & due obligation");
+      if (!payIntBorrowing || !payIntDueId) throw new Error(t("adminFinance.borrowings.errSelectDue"));
       const amtPaise = rupeesToPaise(payIntAmt);
-      if (!amtPaise || amtPaise <= 0) throw new Error("Enter positive interest payment");
+      if (!amtPaise || amtPaise <= 0) throw new Error(t("adminFinance.borrowings.errInterestAmount"));
       return borrowingsService.payInterest(
         payIntBorrowing.id,
         {
@@ -276,7 +280,7 @@ export default function AdminBorrowingsPage() {
       );
     },
     onSuccess: (res) => {
-      toast.success(`Interest payment ${res.interestPaymentCode} recorded.`);
+      toast.success(t("adminFinance.borrowings.interestPaid", { code: res.interestPaymentCode }));
       setPayIntBorrowing(null);
       setPayIntKey("");
       invalidateAll();
@@ -287,7 +291,7 @@ export default function AdminBorrowingsPage() {
   const createIgMutation = useMutation({
     mutationFn: () => {
       const principalPaise = rupeesToPaise(igAmount);
-      if (!principalPaise || principalPaise <= 0) throw new Error("Enter positive amount");
+      if (!principalPaise || principalPaise <= 0) throw new Error(t("adminFinance.borrowings.errPositiveAmount"));
       return interGroupFundingService.create({
         borrowingGroupId: igBorrowingGroup,
         lendingGroupId: igLendingGroup,
@@ -297,7 +301,7 @@ export default function AdminBorrowingsPage() {
       });
     },
     onSuccess: () => {
-      toast.success("Inter-group funding agreement created.");
+      toast.success(t("adminFinance.borrowings.interGroupCreated"));
       setIgOpen(false);
       invalidateAll();
     },
@@ -308,7 +312,7 @@ export default function AdminBorrowingsPage() {
     try {
       const file = await reportsService.exportReport("borrowings", "xlsx");
       triggerBlobDownload(file.blob, file.filename);
-      toast.success("Borrowings Excel workbook exported.");
+      toast.success(t("adminFinance.borrowings.exported"));
     } catch (err) {
       toast.error(getErrorMessage(err));
     }
@@ -316,10 +320,10 @@ export default function AdminBorrowingsPage() {
 
   return (
     <AdminShell
-      title="External Borrowings & Inter-Group Funding"
+      title={t("adminFinance.borrowings.pageTitle")}
       breadcrumbs={[
-        { label: "Dashboard", href: "/admin/dashboard" },
-        { label: "Borrowings & Funding" },
+        { label: t("nav.dashboard"), href: "/admin/dashboard" },
+        { label: t("adminFinance.borrowings.breadcrumb") },
       ]}
     >
       <div className="space-y-5">
@@ -327,10 +331,10 @@ export default function AdminBorrowingsPage() {
           <div className="flex flex-wrap gap-2">
             {(
               [
-                { id: "agreements", label: "Borrowing Agreements" },
-                { id: "sources", label: "Funding Sources" },
-                { id: "interest", label: "Calendar Interest Dues" },
-                { id: "intergroup", label: "Inter-Group Funding" },
+                { id: "agreements", label: t("adminFinance.borrowings.tabAgreements") },
+                { id: "sources", label: t("adminFinance.borrowings.tabSources") },
+                { id: "interest", label: t("adminFinance.borrowings.tabInterest") },
+                { id: "intergroup", label: t("adminFinance.borrowings.tabInterGroup") },
               ] as const
             ).map((item) => (
               <button
@@ -351,15 +355,15 @@ export default function AdminBorrowingsPage() {
 
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={() => void exportBorrowingReport()}>
-              Export Borrowings Excel
+              {t("adminFinance.borrowings.exportExcel")}
             </Button>
             {tab === "sources" ? (
               <Button size="sm" onClick={() => setFsOpen(true)}>
-                <Plus className="h-4 w-4" /> Add Funding Source
+                <Plus className="h-4 w-4" /> {t("adminFinance.borrowings.addSource")}
               </Button>
             ) : tab === "intergroup" ? (
               <Button size="sm" onClick={() => setIgOpen(true)}>
-                <Plus className="h-4 w-4" /> New Inter-Group Transfer
+                <Plus className="h-4 w-4" /> {t("adminFinance.borrowings.newTransfer")}
               </Button>
             ) : tab === "interest" ? (
               <Button
@@ -367,11 +371,11 @@ export default function AdminBorrowingsPage() {
                 disabled={generateInterestMutation.isPending}
                 onClick={() => generateInterestMutation.mutate()}
               >
-                Generate Current Month Interest
+                {t("adminFinance.borrowings.generateInterest")}
               </Button>
             ) : (
               <Button size="sm" onClick={() => setBorOpen(true)}>
-                <Plus className="h-4 w-4" /> New Borrowing Agreement
+                <Plus className="h-4 w-4" /> {t("adminFinance.borrowings.newAgreement")}
               </Button>
             )}
           </div>
@@ -386,8 +390,8 @@ export default function AdminBorrowingsPage() {
               <LoadingState rows={4} />
             ) : (borrowingsQuery.data?.data ?? []).length === 0 ? (
               <EmptyState
-                title="No borrowing agreements"
-                description="Create a funding source and external borrowing agreement when a group requires temporary liquidity."
+                title={t("adminFinance.borrowings.emptyTitle")}
+                description={t("adminFinance.borrowings.emptyDesc")}
                 icon={Landmark}
               />
             ) : (
@@ -413,33 +417,33 @@ export default function AdminBorrowingsPage() {
                           </p>
                           <p className="text-xs text-[var(--text-secondary)]">
                             {b.interestType === "PERCENTAGE"
-                              ? `${formatBpsToPercent(b.monthlyInterestRateBps)} / month reducing balance`
-                              : `${formatPaiseToINR(b.originalMonthlyInterestPaise)} fixed proportional / month`}{" "}
-                            • Due 5th • Upward whole-rupee ceiling
+                              ? t("adminFinance.borrowings.interestPct", { rate: formatBpsToPercent(b.monthlyInterestRateBps) })
+                              : t("adminFinance.borrowings.interestFixed", { amount: formatPaiseToINR(b.originalMonthlyInterestPaise) })}{" "}
+                            • {t("adminFinance.borrowings.interestFooter")}
                           </p>
                         </div>
 
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-[var(--bg-canvas)] rounded-xl p-2.5 border border-[var(--border-soft)]">
                           <div>
-                            <span className="text-[var(--text-secondary)] block">Approved</span>
+                            <span className="text-[var(--text-secondary)] block">{t("adminFinance.borrowings.approvedLabel")}</span>
                             <strong className="tabular-nums">
                               {formatPaiseToINR(b.approvedPrincipalPaise)}
                             </strong>
                           </div>
                           <div>
-                            <span className="text-[var(--text-secondary)] block">Received (Cash)</span>
+                            <span className="text-[var(--text-secondary)] block">{t("adminFinance.borrowings.receivedCash")}</span>
                             <strong className="tabular-nums text-[#166534]">
                               {formatPaiseToINR(b.totalReceivedPrincipalPaise)}
                             </strong>
                           </div>
                           <div>
-                            <span className="text-[var(--text-secondary)] block">Undrawn Avail.</span>
+                            <span className="text-[var(--text-secondary)] block">{t("adminFinance.borrowings.undrawn")}</span>
                             <strong className="tabular-nums">
                               {formatPaiseToINR(b.availableDrawdownPaise)}
                             </strong>
                           </div>
                           <div>
-                            <span className="text-[var(--text-secondary)] block">Outst. Principal</span>
+                            <span className="text-[var(--text-secondary)] block">{t("adminFinance.borrowings.outstandingPrincipalShort")}</span>
                             <strong className="tabular-nums text-[#DC2626]">
                               {formatPaiseToINR(b.outstandingPrincipalPaise)}
                             </strong>
@@ -450,7 +454,7 @@ export default function AdminBorrowingsPage() {
                       <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border-soft)]">
                         {b.agreementStatus === "PENDING" && (
                           <Button size="sm" onClick={() => approveBorMutation.mutate(b.id)}>
-                            Approve Facility
+                            {t("adminFinance.borrowings.approveFacility")}
                           </Button>
                         )}
                         {(b.agreementStatus === "APPROVED" || b.agreementStatus === "ACTIVE") &&
@@ -467,7 +471,7 @@ export default function AdminBorrowingsPage() {
                                 setRecKey(generateIdempotencyKey("borrec"));
                               }}
                             >
-                              <DollarSign className="h-3.5 w-3.5" /> Record Borrowing Receipt
+                              <DollarSign className="h-3.5 w-3.5" /> {t("adminFinance.borrowings.recordReceipt")}
                             </Button>
                           )}
                         {b.availableDrawdownPaise > 0 && !b.drawdownClosed && b.agreementStatus !== "PENDING" && (
@@ -476,7 +480,7 @@ export default function AdminBorrowingsPage() {
                             variant="outline"
                             onClick={() => closeDrawdownMutation.mutate(b.id)}
                           >
-                            Close Remaining Drawdown
+                            {t("adminFinance.borrowings.closeDrawdown")}
                           </Button>
                         )}
                         {b.outstandingPrincipalPaise > 0 && (
@@ -492,7 +496,7 @@ export default function AdminBorrowingsPage() {
                               setRepayKey(generateIdempotencyKey("borrep"));
                             }}
                           >
-                            Repay Principal
+                            {t("adminFinance.borrowings.repayPrincipal")}
                           </Button>
                         )}
                         {b.outstandingPrincipalPaise === 0 &&
@@ -504,7 +508,7 @@ export default function AdminBorrowingsPage() {
                               variant="gold"
                               onClick={() => closeAgreementMutation.mutate(b.id)}
                             >
-                              Close Agreement
+                              {t("adminFinance.borrowings.closeAgreement")}
                             </Button>
                           )}
                       </div>
@@ -520,25 +524,25 @@ export default function AdminBorrowingsPage() {
         {tab === "sources" && (
           <Card>
             <CardHeader>
-              <CardTitle>External Funding Sources</CardTitle>
+              <CardTitle>{t("adminFinance.borrowings.sourcesTitle")}</CardTitle>
             </CardHeader>
             <CardContent className="p-0 overflow-x-auto">
               {sourcesQuery.isLoading ? (
                 <LoadingState rows={4} />
               ) : (sourcesQuery.data?.data ?? []).length === 0 ? (
                 <div className="p-6 text-xs text-[var(--text-secondary)]">
-                  No external funding sources added yet.
+                  {t("adminFinance.borrowings.noSources")}
                 </div>
               ) : (
                 <table className="w-full text-left text-xs sm:text-sm">
                   <thead>
                     <tr className="border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
-                      <th className="px-4 py-3">Code / Name</th>
-                      <th className="px-4 py-3">Type</th>
-                      <th className="px-4 py-3">Contact</th>
-                      <th className="px-4 py-3">Outst. Principal</th>
-                      <th className="px-4 py-3">Outst. Interest</th>
-                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3">{t("adminFinance.borrowings.colCodeName")}</th>
+                      <th className="px-4 py-3">{t("adminFinance.borrowings.colType")}</th>
+                      <th className="px-4 py-3">{t("adminFinance.borrowings.colContact")}</th>
+                      <th className="px-4 py-3">{t("adminFinance.borrowings.outstandingPrincipalShort")}</th>
+                      <th className="px-4 py-3">{t("adminFinance.borrowings.colOutstandingInterest")}</th>
+                      <th className="px-4 py-3">{t("common.status")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border-soft)]">
@@ -550,7 +554,9 @@ export default function AdminBorrowingsPage() {
                           </span>
                           <span className="font-semibold">{fs.name}</span>
                         </td>
-                        <td className="px-4 py-3 text-xs">{fs.sourceType}</td>
+                        <td className="px-4 py-3 text-xs">
+                          {hasKey(`adminFinance.borrowings.sourceTypes.${fs.sourceType}`) ? t(`adminFinance.borrowings.sourceTypes.${fs.sourceType}`) : fs.sourceType}
+                        </td>
                         <td className="px-4 py-3 text-xs">{fs.phoneNumber ?? fs.email ?? "—"}</td>
                         <td className="px-4 py-3 font-bold tabular-nums">
                           {formatPaiseToINR(fs.outstandingPrincipalPaise)}
@@ -574,7 +580,7 @@ export default function AdminBorrowingsPage() {
         {tab === "interest" && (
           <Card>
             <CardHeader>
-              <CardTitle>External Borrowing Monthly Interest Dues (5th of Month)</CardTitle>
+              <CardTitle>{t("adminFinance.borrowings.interestTitle")}</CardTitle>
             </CardHeader>
             <CardContent className="p-0 overflow-x-auto">
               {interestQuery.isLoading ? (
@@ -583,19 +589,19 @@ export default function AdminBorrowingsPage() {
                 <ErrorState error={interestQuery.error} />
               ) : (interestQuery.data?.data ?? []).length === 0 ? (
                 <div className="p-6 text-xs text-[var(--text-secondary)]">
-                  No borrowing interest obligations generated yet.
+                  {t("adminFinance.borrowings.noInterest")}
                 </div>
               ) : (
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
-                      <th className="px-4 py-2.5">Code / Period</th>
-                      <th className="px-4 py-2.5">Due Date</th>
-                      <th className="px-4 py-2.5">Opening Principal</th>
-                      <th className="px-4 py-2.5">Interest Due</th>
-                      <th className="px-4 py-2.5">Outstanding</th>
-                      <th className="px-4 py-2.5">Status</th>
-                      <th className="px-4 py-2.5 text-right">Action</th>
+                      <th className="px-4 py-2.5">{t("adminFinance.borrowings.colCodePeriod")}</th>
+                      <th className="px-4 py-2.5">{t("adminFinance.borrowings.colDueDate")}</th>
+                      <th className="px-4 py-2.5">{t("adminFinance.borrowings.colOpeningPrincipal")}</th>
+                      <th className="px-4 py-2.5">{t("adminFinance.borrowings.colInterestDue")}</th>
+                      <th className="px-4 py-2.5">{t("adminFinance.borrowings.colOutstanding")}</th>
+                      <th className="px-4 py-2.5">{t("common.status")}</th>
+                      <th className="px-4 py-2.5 text-right">{t("common.actions")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border-soft)]">
@@ -633,7 +639,7 @@ export default function AdminBorrowingsPage() {
                                 setPayIntKey(generateIdempotencyKey("intpay"));
                               }}
                             >
-                              Pay Interest
+                              {t("adminFinance.borrowings.payInterest")}
                             </Button>
                           )}
                         </td>
@@ -652,7 +658,7 @@ export default function AdminBorrowingsPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <ArrowLeftRight className="h-4 w-4 text-[#166534]" />
-                <span>Shared Inter-Group Funding Agreements</span>
+                <span>{t("adminFinance.borrowings.interGroupTitle")}</span>
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -660,7 +666,7 @@ export default function AdminBorrowingsPage() {
                 <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900 flex items-start gap-2.5">
                   <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
                   <div>
-                    <p className="font-semibold">Inter-Group Funding Restricted / Disabled</p>
+                    <p className="font-semibold">{t("adminFinance.borrowings.interGroupRestricted")}</p>
                     <p className="mt-0.5">{getErrorMessage(interGroupQuery.error)}</p>
                   </div>
                 </div>
@@ -668,7 +674,7 @@ export default function AdminBorrowingsPage() {
                 <LoadingState rows={3} />
               ) : (interGroupQuery.data?.data ?? []).length === 0 ? (
                 <p className="text-xs text-[var(--text-secondary)]">
-                  No inter-group funding transfers recorded. Note: Internal transfers are eliminated in consolidated reporting.
+                  {t("adminFinance.borrowings.noInterGroup")}
                 </p>
               ) : (
                 (interGroupQuery.data?.data ?? []).map((ig) => (
@@ -680,7 +686,8 @@ export default function AdminBorrowingsPage() {
                       <span className="font-mono font-semibold text-[#166534]">
                         {ig.borrowingCode}
                       </span>{" "}
-                      • Lender: {ig.lendingGroupSummary?.name ?? ig.lendingGroupId} → Borrower:{" "}
+                      • {t("adminFinance.borrowings.lenderLabel")}: {ig.lendingGroupSummary?.name ?? ig.lendingGroupId} →{" "}
+                      {t("adminFinance.borrowings.borrowerLabel")}:{" "}
                       {ig.borrowingGroupSummary?.name ?? ig.borrowingGroupId}
                     </div>
                     <div className="flex items-center gap-2">
@@ -699,7 +706,7 @@ export default function AdminBorrowingsPage() {
       </div>
 
       {/* Add Funding Source Modal */}
-      <Modal open={fsOpen} onClose={() => setFsOpen(false)} title="Add External Funding Source">
+      <Modal open={fsOpen} onClose={() => setFsOpen(false)} title={t("adminFinance.borrowings.modalSourceTitle")}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -709,40 +716,40 @@ export default function AdminBorrowingsPage() {
         >
           <div>
             <Label htmlFor="fs-name" required>
-              Lender / Organization Name
+              {t("adminFinance.borrowings.lenderName")}
             </Label>
             <Input id="fs-name" required value={fsName} onChange={(e) => setFsName(e.target.value)} />
           </div>
           <div>
             <Label htmlFor="fs-type" required>
-              Source Type
+              {t("adminFinance.borrowings.sourceType")}
             </Label>
             <Select
               id="fs-type"
               value={fsType}
               onChange={(e) => setFsType(e.target.value as FundingSourceType)}
             >
-              <option value="INDIVIDUAL">INDIVIDUAL</option>
-              <option value="ORGANIZATION">ORGANIZATION</option>
+              <option value="INDIVIDUAL">{t("adminFinance.borrowings.sourceTypes.INDIVIDUAL")}</option>
+              <option value="ORGANIZATION">{t("adminFinance.borrowings.sourceTypes.ORGANIZATION")}</option>
             </Select>
           </div>
           <div>
-            <Label htmlFor="fs-phone">Contact Phone</Label>
+            <Label htmlFor="fs-phone">{t("adminFinance.borrowings.contactPhone")}</Label>
             <Input id="fs-phone" value={fsPhone} onChange={(e) => setFsPhone(e.target.value)} />
           </div>
           <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
             <Button variant="outline" onClick={() => setFsOpen(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={createFsMutation.isPending}>
-              Create Source
+              {t("adminFinance.borrowings.createSource")}
             </Button>
           </div>
         </form>
       </Modal>
 
       {/* New Borrowing Modal */}
-      <Modal open={borOpen} onClose={() => setBorOpen(false)} title="New External Borrowing Agreement">
+      <Modal open={borOpen} onClose={() => setBorOpen(false)} title={t("adminFinance.borrowings.modalAgreementTitle")}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -752,10 +759,10 @@ export default function AdminBorrowingsPage() {
         >
           <div>
             <Label htmlFor="b-grp" required>
-              Borrowing Group
+              {t("adminFinance.borrowings.borrowingGroup")}
             </Label>
             <Select id="b-grp" required value={borGroupId} onChange={(e) => setBorGroupId(e.target.value)}>
-              <option value="">-- Select group --</option>
+              <option value="">{t("adminFinance.borrowings.selectGroup")}</option>
               {(groupsQuery.data?.data ?? []).map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.groupCode} — {g.name}
@@ -765,10 +772,10 @@ export default function AdminBorrowingsPage() {
           </div>
           <div>
             <Label htmlFor="b-src" required>
-              Funding Source
+              {t("adminFinance.borrowings.fundingSource")}
             </Label>
             <Select id="b-src" required value={borSourceId} onChange={(e) => setBorSourceId(e.target.value)}>
-              <option value="">-- Select funding source --</option>
+              <option value="">{t("adminFinance.borrowings.selectSource")}</option>
               {(sourcesQuery.data?.data ?? []).map((fs) => (
                 <option key={fs.id} value={fs.id}>
                   {fs.fundingSourceCode} — {fs.name}
@@ -779,7 +786,7 @@ export default function AdminBorrowingsPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="b-amt" required>
-                Approved Principal (₹)
+                {t("adminFinance.borrowings.approvedPrincipal")}
               </Label>
               <Input
                 id="b-amt"
@@ -791,22 +798,22 @@ export default function AdminBorrowingsPage() {
             </div>
             <div>
               <Label htmlFor="b-itype" required>
-                Interest Type
+                {t("adminFinance.borrowings.interestType")}
               </Label>
               <Select
                 id="b-itype"
                 value={borIntType}
                 onChange={(e) => setBorIntType(e.target.value as BorrowingInterestType)}
               >
-                <option value="PERCENTAGE">PERCENTAGE (% monthly)</option>
-                <option value="FIXED_AMOUNT">FIXED_AMOUNT (proportional ₹)</option>
+                <option value="PERCENTAGE">{t("adminFinance.borrowings.interestTypePct")}</option>
+                <option value="FIXED_AMOUNT">{t("adminFinance.borrowings.interestTypeFixed")}</option>
               </Select>
             </div>
           </div>
           {borIntType === "PERCENTAGE" ? (
             <div>
               <Label htmlFor="b-bps" required>
-                Monthly Interest Rate (bps — 150 bps = 1.50%)
+                {t("adminFinance.borrowings.rateBps")}
               </Label>
               <Input
                 id="b-bps"
@@ -819,7 +826,7 @@ export default function AdminBorrowingsPage() {
           ) : (
             <div>
               <Label htmlFor="b-fix" required>
-                Monthly Fixed Interest Reference (₹)
+                {t("adminFinance.borrowings.fixedInterestRef")}
               </Label>
               <Input
                 id="b-fix"
@@ -831,15 +838,15 @@ export default function AdminBorrowingsPage() {
             </div>
           )}
           <div>
-            <Label htmlFor="b-purp">Purpose</Label>
+            <Label htmlFor="b-purp">{t("adminFinance.borrowings.purpose")}</Label>
             <Input id="b-purp" value={borPurpose} onChange={(e) => setBorPurpose(e.target.value)} />
           </div>
           <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
             <Button variant="outline" onClick={() => setBorOpen(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={createBorMutation.isPending}>
-              Create Agreement
+              {t("adminFinance.borrowings.createAgreement")}
             </Button>
           </div>
         </form>
@@ -850,36 +857,36 @@ export default function AdminBorrowingsPage() {
         open={Boolean(receiptTarget)}
         onClose={() => setReceiptTarget(null)}
         onConfirm={() => receiptMutation.mutate()}
-        title="Record Borrowing Drawdown Receipt"
-        description="Only actual received principal increases cash and earns calendar-month interest from the next month."
+        title={t("adminFinance.borrowings.receiptDialogTitle")}
+        description={t("adminFinance.borrowings.receiptDialogDesc")}
         details={
           receiptTarget
             ? [
-                { label: "Agreement", value: receiptTarget.borrowingCode },
-                { label: "Available Undrawn", value: formatPaiseToINR(receiptTarget.availableDrawdownPaise) },
-                { label: "Idempotency Key", value: recKey },
+                { label: t("adminFinance.borrowings.agreement"), value: receiptTarget.borrowingCode },
+                { label: t("adminFinance.borrowings.availableUndrawn"), value: formatPaiseToINR(receiptTarget.availableDrawdownPaise) },
+                { label: t("adminFinance.common.idempotencyKey"), value: recKey },
               ]
             : undefined
         }
-        confirmLabel="Record Receipt"
+        confirmLabel={t("adminFinance.borrowings.recordReceiptConfirm")}
         loading={receiptMutation.isPending}
       >
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <Label htmlFor="rec-b-amt" required>
-              Received Amount (₹)
+              {t("adminFinance.borrowings.receivedAmount")}
             </Label>
             <Input id="rec-b-amt" type="number" value={recAmt} onChange={(e) => setRecAmt(e.target.value)} />
           </div>
           <div>
             <Label htmlFor="rec-b-date" required>
-              Receipt Date
+              {t("adminFinance.borrowings.receiptDate")}
             </Label>
             <Input id="rec-b-date" type="date" value={recDate} onChange={(e) => setRecDate(e.target.value)} />
           </div>
         </div>
         <div>
-          <Label htmlFor="rec-b-ref">Reference Number</Label>
+          <Label htmlFor="rec-b-ref">{t("adminFinance.common.referenceNumber")}</Label>
           <Input id="rec-b-ref" value={recRef} onChange={(e) => setRecRef(e.target.value)} />
         </div>
       </ConfirmDialog>
@@ -889,29 +896,29 @@ export default function AdminBorrowingsPage() {
         open={Boolean(repayTarget)}
         onClose={() => setRepayTarget(null)}
         onConfirm={() => repayMutation.mutate()}
-        title="Record Borrowing Principal Repayment"
+        title={t("adminFinance.borrowings.repayDialogTitle")}
         details={
           repayTarget
             ? [
-                { label: "Agreement", value: repayTarget.borrowingCode },
-                { label: "Outstanding Principal", value: formatPaiseToINR(repayTarget.outstandingPrincipalPaise) },
-                { label: "Idempotency Key", value: repayKey },
+                { label: t("adminFinance.borrowings.agreement"), value: repayTarget.borrowingCode },
+                { label: t("adminFinance.borrowings.outstandingPrincipal"), value: formatPaiseToINR(repayTarget.outstandingPrincipalPaise) },
+                { label: t("adminFinance.common.idempotencyKey"), value: repayKey },
               ]
             : undefined
         }
-        confirmLabel="Post Principal Repayment"
+        confirmLabel={t("adminFinance.borrowings.repayConfirm")}
         loading={repayMutation.isPending}
       >
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <Label htmlFor="rep-b-amt" required>
-              Repayment Amount (₹)
+              {t("adminFinance.borrowings.repaymentAmount")}
             </Label>
             <Input id="rep-b-amt" type="number" value={repayAmt} onChange={(e) => setRepayAmt(e.target.value)} />
           </div>
           <div>
             <Label htmlFor="rep-b-date" required>
-              Repayment Date
+              {t("adminFinance.borrowings.repaymentDate")}
             </Label>
             <Input id="rep-b-date" type="date" value={repayDate} onChange={(e) => setRepayDate(e.target.value)} />
           </div>
@@ -923,29 +930,29 @@ export default function AdminBorrowingsPage() {
         open={Boolean(payIntBorrowing)}
         onClose={() => setPayIntBorrowing(null)}
         onConfirm={() => payInterestMutation.mutate()}
-        title="Record Borrowing Interest Payment"
+        title={t("adminFinance.borrowings.payIntDialogTitle")}
         details={
           payIntBorrowing
             ? [
-                { label: "Agreement", value: payIntBorrowing.borrowingCode },
-                { label: "Interest Due ID", value: payIntDueId },
-                { label: "Idempotency Key", value: payIntKey },
+                { label: t("adminFinance.borrowings.agreement"), value: payIntBorrowing.borrowingCode },
+                { label: t("adminFinance.borrowings.interestDueId"), value: payIntDueId },
+                { label: t("adminFinance.common.idempotencyKey"), value: payIntKey },
               ]
             : undefined
         }
-        confirmLabel="Record Interest Payment"
+        confirmLabel={t("adminFinance.borrowings.payIntConfirm")}
         loading={payInterestMutation.isPending}
       >
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <Label htmlFor="pint-amt" required>
-              Paid Interest (₹)
+              {t("adminFinance.borrowings.paidInterest")}
             </Label>
             <Input id="pint-amt" type="number" value={payIntAmt} onChange={(e) => setPayIntAmt(e.target.value)} />
           </div>
           <div>
             <Label htmlFor="pint-date" required>
-              Payment Date
+              {t("adminFinance.borrowings.paymentDate")}
             </Label>
             <Input id="pint-date" type="date" value={payIntDate} onChange={(e) => setPayIntDate(e.target.value)} />
           </div>
@@ -953,7 +960,7 @@ export default function AdminBorrowingsPage() {
       </ConfirmDialog>
 
       {/* Inter-Group Funding Modal */}
-      <Modal open={igOpen} onClose={() => setIgOpen(false)} title="Create Inter-Group Funding Transfer">
+      <Modal open={igOpen} onClose={() => setIgOpen(false)} title={t("adminFinance.borrowings.modalTransferTitle")}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -963,10 +970,10 @@ export default function AdminBorrowingsPage() {
         >
           <div>
             <Label htmlFor="ig-lend" required>
-              Lending Group
+              {t("adminFinance.borrowings.lendingGroup")}
             </Label>
             <Select id="ig-lend" required value={igLendingGroup} onChange={(e) => setIgLendingGroup(e.target.value)}>
-              <option value="">-- Select lending group --</option>
+              <option value="">{t("adminFinance.borrowings.selectLendingGroup")}</option>
               {(groupsQuery.data?.data ?? []).map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.groupCode} — {g.name}
@@ -976,10 +983,10 @@ export default function AdminBorrowingsPage() {
           </div>
           <div>
             <Label htmlFor="ig-bor" required>
-              Borrowing Group
+              {t("adminFinance.borrowings.borrowingGroup")}
             </Label>
             <Select id="ig-bor" required value={igBorrowingGroup} onChange={(e) => setIgBorrowingGroup(e.target.value)}>
-              <option value="">-- Select borrowing group --</option>
+              <option value="">{t("adminFinance.borrowings.selectBorrowingGroup")}</option>
               {(groupsQuery.data?.data ?? []).map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.groupCode} — {g.name}
@@ -989,16 +996,16 @@ export default function AdminBorrowingsPage() {
           </div>
           <div>
             <Label htmlFor="ig-amt" required>
-              Approved Transfer Principal (₹)
+              {t("adminFinance.borrowings.transferPrincipal")}
             </Label>
             <Input id="ig-amt" type="number" required value={igAmount} onChange={(e) => setIgAmount(e.target.value)} />
           </div>
           <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
             <Button variant="outline" onClick={() => setIgOpen(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={createIgMutation.isPending}>
-              Submit Transfer Agreement
+              {t("adminFinance.borrowings.submitTransfer")}
             </Button>
           </div>
         </form>

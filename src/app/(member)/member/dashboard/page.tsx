@@ -22,7 +22,10 @@ import { useAppPreferences } from "@/i18n/I18nContext";
 import { formatDateDDMMYYYY, formatPaiseToINR } from "@/lib/format";
 
 export default function MemberDashboardPage() {
-  const { t, locale } = useAppPreferences();
+  const { t, hasKey, locale } = useAppPreferences();
+  const categoryLabel = (c: string) =>
+    hasKey(`dueCategories.${c}`) ? t(`dueCategories.${c}`) : c.replace(/_/g, " ");
+  const methodLabel = (m: string) => (hasKey(`methods.${m}`) ? t(`methods.${m}`) : m);
 
   const summaryQuery = useQuery({
     queryKey: queryKeys.dashboard.member("summary"),
@@ -61,28 +64,30 @@ export default function MemberDashboardPage() {
           <CardContent className="p-5 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="rounded-full bg-white/15 px-3 py-0.5 text-xs font-medium text-emerald-100">
-                {member?.memberCode ?? "MEMBER"}
+                {member?.memberCode ?? t("memberPages.dashboard.memberFallback")}
               </span>
               <span className="text-xs text-[#C9A227] font-semibold">
                 {locale === "ta" ? "ஸ்ரீ ராமஜெயம்" : "Sri Ramajeyam"}
               </span>
             </div>
             <h2 className="text-xl font-bold">
-              {t("dashboard.welcomeMember")}, {member?.name ?? "Member"}
+              {t("dashboard.welcomeMember")}, {member?.name ?? t("memberPages.dashboard.memberFallback")}
             </h2>
             <p className="text-xs text-emerald-100">
-              {summary?.totalEnrollments ?? 0} total enrollment(s) •{" "}
-              {summary?.activeRegularChitEnrollments ?? 0} Regular Chit •{" "}
-              {summary?.activeFundChitEnrollments ?? 0} Fund Chit
+              {t("memberPages.dashboard.enrollmentSummary", {
+                total: summary?.totalEnrollments ?? 0,
+                regular: summary?.activeRegularChitEnrollments ?? 0,
+                fund: summary?.activeFundChitEnrollments ?? 0,
+              })}
             </p>
           </CardContent>
         </Card>
 
         <div className="grid gap-3.5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
           <StatCard
-            title="Total Paid (Contributions & Savings)"
+            title={t("memberPages.dashboard.totalPaidTitle")}
             value={formatPaiseToINR(summary?.totalActualSavingsAndContributionsPaidPaise)}
-            subtitle={`${summary?.recentReceiptsCount ?? 0} issued receipts`}
+            subtitle={t("memberPages.dashboard.issuedReceipts", { count: summary?.recentReceiptsCount ?? 0 })}
             icon={IndianRupee}
             tone="success"
             loading={loading}
@@ -91,25 +96,25 @@ export default function MemberDashboardPage() {
           <StatCard
             title={t("dashboard.myOutstanding")}
             value={formatPaiseToINR(summary?.totalOutstandingInstallmentsPaise)}
-            subtitle={`${summary?.upcomingPaymentsCount ?? 0} open obligation(s)`}
+            subtitle={t("memberPages.dashboard.openObligations", { count: summary?.upcomingPaymentsCount ?? 0 })}
             icon={AlertCircle}
             tone={(summary?.totalOutstandingInstallmentsPaise ?? 0) > 0 ? "warning" : "success"}
             loading={loading}
             href="/member/contributions"
           />
           <StatCard
-            title="Regular Chit Payout"
+            title={t("memberPages.dashboard.regularPayoutTitle")}
             value={
               (summary?.regularChitPayoutReceivedPaise ?? 0) > 0
                 ? formatPaiseToINR(summary?.regularChitPayoutReceivedPaise)
                 : summary?.regularChitPayoutStatus
-                  ? `${summary.regularChitPayoutStatus.receivedCount} Received / ${summary.regularChitPayoutStatus.notReceivedCount} Pending`
+                  ? t("memberPages.dashboard.receivedPending", { received: summary.regularChitPayoutStatus.receivedCount, pending: summary.regularChitPayoutStatus.notReceivedCount })
                   : "—"
             }
             subtitle={
               summary?.regularChitPayoutStatus
-                ? `${summary.regularChitPayoutStatus.pendingRequestsCount} open request(s)`
-                : "No payout requests"
+                ? t("memberPages.dashboard.openRequests", { count: summary.regularChitPayoutStatus.pendingRequestsCount })
+                : t("memberPages.dashboard.noPayoutRequests")
             }
             icon={HandCoins}
             tone="gold"
@@ -117,29 +122,29 @@ export default function MemberDashboardPage() {
             href="/member/payouts"
           />
           <StatCard
-            title="Fund Principal / Interest Due"
+            title={t("memberPages.dashboard.fundDueTitle")}
             value={formatPaiseToINR(
               (summary?.fundPrincipalOutstandingPaise ?? 0) +
                 (summary?.fundInterestOutstandingPaise ?? 0),
             )}
-            subtitle={`${summary?.fundAgreementsCount ?? 0} fund agreement(s) • Repaid ${formatPaiseToINR(summary?.principalRepaidPaise)}`}
+            subtitle={t("memberPages.dashboard.fundSubtitle", { count: summary?.fundAgreementsCount ?? 0, amount: formatPaiseToINR(summary?.principalRepaidPaise) })}
             icon={PiggyBank}
             loading={loading}
             href="/member/savings"
           />
           <StatCard
-            title="Approved Benefit (vs Est. Maximum)"
+            title={t("memberPages.dashboard.approvedBenefitTitle")}
             value={formatPaiseToINR(summary?.approvedMaturityBenefitPaise)}
-            subtitle={`Est. Max Eligible (Non-Guaranteed): ${formatPaiseToINR(summary?.estimatedEligibleSavingsInterestPaise)}`}
+            subtitle={t("memberPages.dashboard.estMaxEligible", { amount: formatPaiseToINR(summary?.estimatedEligibleSavingsInterestPaise) })}
             icon={CalendarClock}
             tone="gold"
             loading={loading}
             href="/member/savings"
           />
           <StatCard
-            title="Active Groups & Statements"
+            title={t("memberPages.dashboard.activeGroupsTitle")}
             value={summary?.totalEnrollments ?? 0}
-            subtitle="View enrollment schedules & download statements"
+            subtitle={t("memberPages.dashboard.activeGroupsSubtitle")}
             icon={Layers}
             loading={loading}
             href="/member/groups"
@@ -156,9 +161,9 @@ export default function MemberDashboardPage() {
           {/* Upcoming Payments */}
           <Card>
             <CardHeader>
-              <CardTitle>Upcoming & Overdue Dues ({upcoming.length})</CardTitle>
+              <CardTitle>{t("memberPages.dashboard.upcomingTitle", { count: upcoming.length })}</CardTitle>
               <Link href="/member/contributions" className="text-xs text-[#166534] font-medium hover:underline">
-                View All
+                {t("memberPages.dashboard.viewAll")}
               </Link>
             </CardHeader>
             <CardContent className="space-y-2">
@@ -171,8 +176,8 @@ export default function MemberDashboardPage() {
                 <LoadingState rows={3} />
               ) : upcoming.length === 0 ? (
                 <EmptyState
-                  title="No pending installments"
-                  description="All current dues are settled."
+                  title={t("memberPages.dashboard.noPendingTitle")}
+                  description={t("memberPages.dashboard.noPendingDesc")}
                   icon={CalendarClock}
                 />
               ) : (
@@ -184,7 +189,7 @@ export default function MemberDashboardPage() {
                     <div>
                       <span className="font-mono font-semibold">{u.referenceCode}</span>
                       <span className="block text-[11px] text-[var(--text-secondary)]">
-                        {u.category} • Due {formatDateDDMMYYYY(u.dueDate)}
+                        {t("memberPages.dashboard.categoryDue", { category: categoryLabel(u.category), date: formatDateDDMMYYYY(u.dueDate) })}
                       </span>
                     </div>
                     <div className="text-right">
@@ -202,9 +207,9 @@ export default function MemberDashboardPage() {
           {/* Recent Receipts */}
           <Card>
             <CardHeader>
-              <CardTitle>Recent Receipts ({recentReceipts.length})</CardTitle>
+              <CardTitle>{t("memberPages.dashboard.recentReceipts", { count: recentReceipts.length })}</CardTitle>
               <Link href="/member/receipts" className="text-xs text-[#166534] font-medium hover:underline">
-                All Receipts
+                {t("memberPages.dashboard.allReceipts")}
               </Link>
             </CardHeader>
             <CardContent className="space-y-2">
@@ -212,8 +217,8 @@ export default function MemberDashboardPage() {
                 <LoadingState rows={3} />
               ) : recentReceipts.length === 0 ? (
                 <EmptyState
-                  title="No receipts yet"
-                  description="Verified payments and disbursements issue official receipts here."
+                  title={t("memberPages.dashboard.noReceiptsTitle")}
+                  description={t("memberPages.dashboard.noReceiptsDesc")}
                   icon={Download}
                 />
               ) : (
@@ -232,7 +237,7 @@ export default function MemberDashboardPage() {
                       <span className="font-bold tabular-nums">{formatPaiseToINR(r.amountPaise)}</span>
                       <Link href={`/member/receipts?id=${r.id}`}>
                         <Button size="sm" variant="outline">
-                          <Download className="h-3.5 w-3.5" /> PDF
+                          <Download className="h-3.5 w-3.5" /> {t("memberPages.dashboard.pdf")}
                         </Button>
                       </Link>
                     </div>
@@ -247,7 +252,7 @@ export default function MemberDashboardPage() {
         {recentTx.length > 0 && (
           <Card>
             <CardHeader>
-              <CardTitle>Recent Activity</CardTitle>
+              <CardTitle>{t("memberPages.dashboard.recentActivity")}</CardTitle>
             </CardHeader>
             <CardContent className="divide-y divide-[var(--border-soft)] p-0">
               {recentTx.slice(0, 8).map((tx, idx) => (
@@ -256,10 +261,10 @@ export default function MemberDashboardPage() {
                   className="px-5 py-3 flex items-center justify-between text-xs"
                 >
                   <div>
-                    <span className="font-semibold">{tx.category.replace(/_/g, " ")}</span>{" "}
+                    <span className="font-semibold">{categoryLabel(tx.category)}</span>{" "}
                     <span className="font-mono text-[var(--text-secondary)]">({tx.code})</span>
                     <span className="block text-[11px] text-[var(--text-secondary)]">
-                      {formatDateDDMMYYYY(tx.date)} • {tx.paymentMethod}
+                      {formatDateDDMMYYYY(tx.date)} • {methodLabel(tx.paymentMethod)}
                     </span>
                   </div>
                   <div className="text-right">

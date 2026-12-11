@@ -17,7 +17,7 @@ export default function AdminReceiptsPage() {
     >
       <Suspense
         fallback={
-          <div className="p-6 text-xs text-[var(--text-secondary)]">Loading receipts...</div>
+          <div className="p-6 text-xs text-[var(--text-secondary)]">{t("adminCore.receipts.loading")}</div>
         }
       >
         <ReceiptWorkspace scope="admin" />

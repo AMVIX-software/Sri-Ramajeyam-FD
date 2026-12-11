@@ -82,7 +82,7 @@ export default function AdminCollectionsPage() {
       obligationsService.generate(selectedGroupId !== "ALL" ? { groupId: selectedGroupId } : {}),
     onSuccess: (res) => {
       toast.success(
-        `Catch-up obligations checked: ${res.createdCount} created, ${res.skippedExistingCount} already present.`,
+        t("adminOps.collections.catchUpChecked", { created: res.createdCount, existing: res.skippedExistingCount }),
       );
       void queryClient.invalidateQueries({ queryKey: queryKeys.collections.all });
       void queryClient.invalidateQueries({ queryKey: queryKeys.obligations.all });
@@ -92,13 +92,13 @@ export default function AdminCollectionsPage() {
 
   const payMutation = useMutation({
     mutationFn: () => {
-      if (!payingObligation) throw new Error("No obligation selected");
+      if (!payingObligation) throw new Error(t("adminOps.collections.noObligation"));
       const amountPaise = rupeesToPaise(amountRupees);
       if (!amountPaise || amountPaise <= 0) {
-        throw new Error("Enter a valid positive rupee amount.");
+        throw new Error(t("adminOps.collections.invalidAmount"));
       }
       if (amountPaise > payingObligation.outstandingAmountPaise) {
-        throw new Error("Allocated payment cannot exceed outstanding balance.");
+        throw new Error(t("adminOps.collections.exceedsOutstanding"));
       }
       return paymentsService.create(
         {
@@ -116,7 +116,7 @@ export default function AdminCollectionsPage() {
     },
     onSuccess: (result) => {
       toast.success(
-        `Payment ${result.payment.paymentCode} recorded! Receipt ${result.receipt.receiptNumber} issued.`,
+        t("adminOps.collections.paymentRecorded", { payment: result.payment.paymentCode, receipt: result.receipt.receiptNumber }),
       );
       setConfirmOpen(false);
       setPayingObligation(null);
@@ -131,7 +131,7 @@ export default function AdminCollectionsPage() {
     },
     onError: (err) => {
       setConfirmOpen(false);
-      toast.error(getErrorMessage(err, "Payment failed. Check status before retrying."));
+      toast.error(getErrorMessage(err, t("adminOps.collections.paymentFailed")));
     },
   });
 
@@ -171,7 +171,7 @@ export default function AdminCollectionsPage() {
       },
       {
         accessorKey: "monthNumber",
-        header: () => "Month",
+        header: () => t("common.month"),
         cell: ({ row }) => (
           <span className="text-xs font-medium">
             M{row.original.monthNumber} ({row.original.obligationMonth})
@@ -187,13 +187,13 @@ export default function AdminCollectionsPage() {
       },
       {
         accessorKey: "totalDuePaise",
-        header: () => "Expected (Base + Inc)",
+        header: () => t("adminOps.collections.expected"),
         cell: ({ row }) => (
           <div className="tabular-nums">
             <span className="font-semibold">{formatPaiseToINR(row.original.totalDuePaise)}</span>
             {row.original.additionalContributionPaise > 0 && (
               <span className="block text-[10px] text-[#D97706]">
-                +{formatPaiseToINR(row.original.additionalContributionPaise)} post-payout
+                {t("adminOps.collections.postPayoutExtra", { amount: formatPaiseToINR(row.original.additionalContributionPaise) })}
               </span>
             )}
           </div>
@@ -233,10 +233,10 @@ export default function AdminCollectionsPage() {
         cell: ({ row }) =>
           row.original.outstandingAmountPaise > 0 ? (
             <Button size="sm" onClick={() => openPayModal(row.original)}>
-              <IndianRupee className="h-3.5 w-3.5" /> Record
+              <IndianRupee className="h-3.5 w-3.5" /> {t("adminOps.collections.record")}
             </Button>
           ) : (
-            <span className="text-xs text-[var(--text-secondary)]">Settled</span>
+            <span className="text-xs text-[var(--text-secondary)]">{t("status.SETTLED")}</span>
           ),
       },
     ],
@@ -260,7 +260,7 @@ export default function AdminCollectionsPage() {
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              placeholder="Search obligation / code..."
+              placeholder={t("adminOps.collections.searchPlaceholder")}
               className="w-52"
             />
             <Select
@@ -271,7 +271,7 @@ export default function AdminCollectionsPage() {
               }}
               className="w-56"
             >
-              <option value="ALL">All Regular Chit Groups</option>
+              <option value="ALL">{t("adminOps.collections.allGroups")}</option>
               {groups.map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.groupCode} — {g.name}
@@ -286,10 +286,10 @@ export default function AdminCollectionsPage() {
               }}
               className="w-40"
             >
-              <option value="ALL">All Statuses</option>
-              <option value="UNPAID">UNPAID</option>
-              <option value="PARTIALLY_PAID">PARTIALLY PAID</option>
-              <option value="PAID">PAID</option>
+              <option value="ALL">{t("adminOps.collections.allStatuses")}</option>
+              <option value="UNPAID">{t("adminOps.collections.unpaid")}</option>
+              <option value="PARTIALLY_PAID">{t("status.PARTIALLY_PAID")}</option>
+              <option value="PAID">{t("status.PAID")}</option>
             </Select>
             <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer">
               <input
@@ -301,7 +301,7 @@ export default function AdminCollectionsPage() {
                   setPage(1);
                 }}
               />
-              <span>Overdue only</span>
+              <span>{t("adminOps.collections.overdueOnly")}</span>
             </label>
           </div>
 
@@ -312,11 +312,11 @@ export default function AdminCollectionsPage() {
               disabled={generateMutation.isPending}
               onClick={() => generateMutation.mutate()}
             >
-              Generate Catch-Up Obligations
+              {t("adminOps.collections.generateCatchUp")}
             </Button>
             <Link href="/admin/payments/record">
               <Button size="sm">
-                <Plus className="h-4 w-4" /> Multi-Obligation Payment
+                <Plus className="h-4 w-4" /> {t("adminOps.collections.multiPayment")}
               </Button>
             </Link>
           </div>
@@ -328,7 +328,7 @@ export default function AdminCollectionsPage() {
             <Card>
               <CardContent className="py-3.5">
                 <span className="text-xs text-[var(--text-secondary)] block">
-                  Applicable Installments ({summary.referenceMonthIst})
+                  {t("adminOps.collections.applicableInstallments", { month: summary.referenceMonthIst })}
                 </span>
                 <span className="text-lg font-bold tabular-nums">
                   {formatPaiseToINR(summary.totalApplicableInstallmentPaise)}
@@ -338,7 +338,7 @@ export default function AdminCollectionsPage() {
             <Card>
               <CardContent className="py-3.5">
                 <span className="text-xs text-[var(--text-secondary)] block">
-                  Allocated to Obligations
+                  {t("adminOps.collections.allocated")}
                 </span>
                 <span className="text-lg font-bold tabular-nums text-[#166534]">
                   {formatPaiseToINR(summary.totalAllocatedToObligationsPaise)}
@@ -348,7 +348,7 @@ export default function AdminCollectionsPage() {
             <Card>
               <CardContent className="py-3.5">
                 <span className="text-xs text-[var(--text-secondary)] block">
-                  Total Outstanding Dues
+                  {t("adminOps.collections.totalOutstanding")}
                 </span>
                 <span className="text-lg font-bold tabular-nums text-[#D97706]">
                   {formatPaiseToINR(summary.totalOutstandingPaise)}
@@ -358,7 +358,7 @@ export default function AdminCollectionsPage() {
             <Card>
               <CardContent className="py-3.5">
                 <span className="text-xs text-[var(--text-secondary)] block">
-                  Total Overdue Amount
+                  {t("adminOps.collections.totalOverdue")}
                 </span>
                 <span className="text-lg font-bold tabular-nums text-[#DC2626]">
                   {formatPaiseToINR(summary.totalOverduePaise)}
@@ -377,8 +377,8 @@ export default function AdminCollectionsPage() {
           <LoadingState rows={6} />
         ) : items.length === 0 ? (
           <EmptyState
-            title="No collection obligations found"
-            description="Generate catch-up obligations for active groups or adjust your filters."
+            title={t("adminOps.collections.emptyTitle")}
+            description={t("adminOps.collections.emptyDescription")}
             icon={CalendarCheck2}
           />
         ) : (
@@ -392,11 +392,11 @@ export default function AdminCollectionsPage() {
         {meta && meta.totalPages > 1 && (
           <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
             <span>
-              Total: {meta.total} obligations • Page {meta.page} / {meta.totalPages}
+              {t("adminOps.collections.totalPage", { total: meta.total, page: meta.page, pages: meta.totalPages })}
             </span>
             <div className="flex gap-2">
               <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                Prev
+                {t("common.prev")}
               </Button>
               <Button
                 size="sm"
@@ -404,7 +404,7 @@ export default function AdminCollectionsPage() {
                 disabled={page >= meta.totalPages}
                 onClick={() => setPage((p) => p + 1)}
               >
-                Next
+                {t("common.next")}
               </Button>
             </div>
           </div>
@@ -415,10 +415,10 @@ export default function AdminCollectionsPage() {
       <Modal
         open={Boolean(payingObligation) && !confirmOpen}
         onClose={() => setPayingObligation(null)}
-        title="Record Contribution Payment"
+        title={t("adminOps.collections.modalTitle")}
         description={
           payingObligation
-            ? `${payingObligation.member?.name ?? ""} • ${payingObligation.obligationCode} (Remaining ${formatPaiseToINR(payingObligation.outstandingAmountPaise)})`
+            ? `${payingObligation.member?.name ?? ""} • ${payingObligation.obligationCode} (${t("adminOps.collections.remaining", { amount: formatPaiseToINR(payingObligation.outstandingAmountPaise) })})`
             : undefined
         }
       >
@@ -433,7 +433,7 @@ export default function AdminCollectionsPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <Label htmlFor="col-amt" required>
-                  Received Amount (₹)
+                  {t("adminOps.collections.receivedAmount")}
                 </Label>
                 <Input
                   id="col-amt"
@@ -446,21 +446,21 @@ export default function AdminCollectionsPage() {
               </div>
               <div>
                 <Label htmlFor="col-method" required>
-                  Payment Method
+                  {t("adminOps.collections.paymentMethod")}
                 </Label>
                 <Select
                   id="col-method"
                   value={method}
                   onChange={(e) => setMethod(e.target.value as BackendPaymentMethod)}
                 >
-                  <option value="CASH">Cash</option>
-                  <option value="UPI">UPI</option>
-                  <option value="BANK_TRANSFER">Bank Transfer</option>
+                  <option value="CASH">{t("methods.CASH")}</option>
+                  <option value="UPI">{t("methods.UPI")}</option>
+                  <option value="BANK_TRANSFER">{t("methods.BANK_TRANSFER")}</option>
                 </Select>
               </div>
               <div>
                 <Label htmlFor="col-date" required>
-                  Payment Date
+                  {t("adminOps.collections.paymentDate")}
                 </Label>
                 <Input
                   id="col-date"
@@ -471,24 +471,24 @@ export default function AdminCollectionsPage() {
                 />
               </div>
               <div>
-                <Label htmlFor="col-ref">Reference Number</Label>
+                <Label htmlFor="col-ref">{t("adminOps.collections.referenceNumber")}</Label>
                 <Input
                   id="col-ref"
-                  placeholder="UPI / NEFT Ref"
+                  placeholder={t("adminOps.collections.refPlaceholder")}
                   value={referenceNumber}
                   onChange={(e) => setReferenceNumber(e.target.value)}
                 />
               </div>
             </div>
             <div>
-              <Label htmlFor="col-notes">Notes</Label>
+              <Label htmlFor="col-notes">{t("common.notes")}</Label>
               <Input id="col-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
             </div>
             <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
               <Button variant="outline" onClick={() => setPayingObligation(null)}>
-                Cancel
+                {t("common.cancel")}
               </Button>
-              <Button type="submit">Review & Confirm</Button>
+              <Button type="submit">{t("adminOps.collections.reviewConfirm")}</Button>
             </div>
           </form>
         )}
@@ -498,23 +498,23 @@ export default function AdminCollectionsPage() {
         open={confirmOpen}
         onClose={() => setConfirmOpen(false)}
         onConfirm={() => payMutation.mutate()}
-        title="Confirm Already-Received Payment Recording"
-        description="This records an external cleared collection in the financial ledger and issues a receipt. Idempotency-Key protects against accidental duplicate submission."
+        title={t("adminOps.collections.confirmTitle")}
+        description={t("adminOps.collections.confirmDescription")}
         details={
           payingObligation
             ? [
                 {
-                  label: "Member / Obligation",
+                  label: t("adminOps.collections.memberObligation"),
                   value: `${payingObligation.member?.name ?? payingObligation.memberId} (${payingObligation.obligationCode})`,
                 },
-                { label: "Group", value: payingObligation.group?.groupCode ?? payingObligation.groupId },
-                { label: "Amount", value: formatPaiseToINR(rupeesToPaise(amountRupees) ?? 0) },
-                { label: "Payment Method", value: `${method} on ${formatDateDDMMYYYY(paymentDate)}` },
-                { label: "Idempotency Key", value: idempotencyKey },
+                { label: t("common.group"), value: payingObligation.group?.groupCode ?? payingObligation.groupId },
+                { label: t("common.amount"), value: formatPaiseToINR(rupeesToPaise(amountRupees) ?? 0) },
+                { label: t("adminOps.collections.paymentMethod"), value: t("adminOps.collections.methodOnDate", { method: t(`methods.${method}`), date: formatDateDDMMYYYY(paymentDate) }) },
+                { label: t("adminOps.collections.idempotencyKey"), value: idempotencyKey },
               ]
             : undefined
         }
-        confirmLabel="Post Payment"
+        confirmLabel={t("adminOps.collections.postPayment")}
         loading={payMutation.isPending}
       />
     </AdminShell>

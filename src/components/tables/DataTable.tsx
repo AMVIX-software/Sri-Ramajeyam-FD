@@ -11,11 +11,12 @@ import {
 } from "@tanstack/react-table";
 import { ArrowUpDown } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAppPreferences } from "@/i18n/I18nContext";
 
 export function DataTable<TData>({
   columns,
   data,
-  emptyMessage = "No matching records found.",
+  emptyMessage,
   mobileCardRender,
 }: {
   columns: ColumnDef<TData, unknown>[];
@@ -23,6 +24,7 @@ export function DataTable<TData>({
   emptyMessage?: string;
   mobileCardRender?: (row: TData) => React.ReactNode;
 }) {
+  const { t } = useAppPreferences();
   const [sorting, setSorting] = React.useState<SortingState>([]);
 
   const table = useReactTable({
@@ -37,7 +39,7 @@ export function DataTable<TData>({
   if (data.length === 0) {
     return (
       <div className="p-8 text-center text-xs text-[var(--text-secondary)]">
-        {emptyMessage}
+        {emptyMessage ?? t("common.noResults")}
       </div>
     );
   }

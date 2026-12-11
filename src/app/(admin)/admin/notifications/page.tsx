@@ -1,16 +1,22 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
-import { Bell, AlertCircle } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BellRing, ClipboardList, Info } from "lucide-react";
+import { toast } from "sonner";
 import { AdminShell } from "@/components/layouts/AdminShell";
-import { EmptyState, ErrorState, LoadingState } from "@/components/common/CommonUi";
+import { ConfirmDialog, EmptyState, ErrorState, LoadingState } from "@/components/common/CommonUi";
+import { NotificationList } from "@/components/notifications/NotificationList";
 import { Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
 import { dashboardService } from "@/services/reports.service";
+import { notificationsService } from "@/services/notifications.service";
+import { getErrorMessage } from "@/services/api-client";
 import { queryKeys } from "@/hooks/queries/query-keys";
 import { useAppPreferences } from "@/i18n/I18nContext";
 import { formatDateDDMMYYYY, formatPaiseToINR } from "@/lib/format";
+
+const REMINDER_DAYS = 3;
 
 function resolveCategoryRoute(category: string): string {
   if (category.includes("PAYOUT")) return "/admin/payouts";
@@ -24,10 +30,28 @@ function resolveCategoryRoute(category: string): string {
 
 export default function AdminNotificationsPage() {
   const { t } = useAppPreferences();
+  const queryClient = useQueryClient();
+  const [confirmReminders, setConfirmReminders] = useState(false);
 
   const actionsQuery = useQuery({
     queryKey: queryKeys.dashboard.admin("action-items-page"),
     queryFn: () => dashboardService.getAdminActionItems({ limit: 50 }),
+  });
+
+  const reminders = useMutation({
+    mutationFn: () => notificationsService.generateReminders(REMINDER_DAYS),
+    onSuccess: (result) => {
+      setConfirmReminders(false);
+      toast.success(
+        t("notifications.remindersResult", {
+          created: result.notificationsCreated,
+          members: result.membersWithDues,
+          date: formatDateDDMMYYYY(result.reminderDate),
+        })
+      );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all });
+    },
+    onError: (err) => toast.error(getErrorMessage(err)),
   });
 
   const items = actionsQuery.data?.data ?? [];
@@ -43,10 +67,25 @@ export default function AdminNotificationsPage() {
       <div className="space-y-4">
         <Card className="border-amber-200 bg-amber-50/70 dark:bg-amber-950/25 dark:border-amber-900">
           <CardContent className="p-4 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
-            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-            <div>
-              <strong>Live Operational Alerts:</strong> This panel displays real backend action items (overdue dues, pending approvals, maturity settlements, and reconciliation checks). Automated WhatsApp/SMS delivery remains disabled.
-            </div>
+            <Info className="h-4 w-4 shrink-0 mt-0.5" />
+            <div>{t("notifications.inAppOnlyNote")}</div>
+          </CardContent>
+        </Card>
+
+        <NotificationList />
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <BellRing className="h-4 w-4 text-[#166534]" />
+              <span>{t("notifications.remindersTitle")}</span>
+            </CardTitle>
+            <Button size="sm" onClick={() => setConfirmReminders(true)} disabled={reminders.isPending}>
+              {t("notifications.generateReminders")}
+            </Button>
+          </CardHeader>
+          <CardContent className="text-xs text-[var(--text-secondary)]">
+            {t("notifications.remindersDescription", { days: REMINDER_DAYS })}
           </CardContent>
         </Card>
 
@@ -56,18 +95,23 @@ export default function AdminNotificationsPage() {
           <LoadingState rows={4} />
         ) : items.length === 0 ? (
           <EmptyState
-            title="Zero pending action alerts"
-            description="All scheduled collections, approvals, settlements, and reconciliation checks are up to date."
-            icon={Bell}
+            title={t("notifications.operationalEmptyTitle")}
+            description={t("notifications.operationalEmptyDescription")}
+            icon={ClipboardList}
           />
         ) : (
           <Card>
             <CardHeader>
               <CardTitle>
-                Active Backend Action Alerts ({actionsQuery.data?.summary?.totalActionCount ?? items.length})
+                {t("notifications.operationalTitle", {
+                  count: actionsQuery.data?.summary?.totalActionCount ?? items.length,
+                })}
               </CardTitle>
             </CardHeader>
             <CardContent className="divide-y divide-[var(--border-soft)] p-0">
+              <p className="px-5 py-3 text-[11px] text-[var(--text-secondary)]">
+                {t("notifications.operationalNote")}
+              </p>
               {items.map((item, idx) => (
                 <div
                   key={`${item.entityId}-${idx}`}
@@ -79,13 +123,15 @@ export default function AdminNotificationsPage() {
                     </span>{" "}
                     <span className="font-mono text-[#166534]">({item.referenceCode})</span>
                     <span className="block text-[11px] text-[var(--text-secondary)]">
-                      Due/Cutoff: {formatDateDDMMYYYY(item.dueDate)} • Amount:{" "}
-                      {formatPaiseToINR(item.amountPaise)}
+                      {t("notifications.dueCutoff", {
+                        date: formatDateDDMMYYYY(item.dueDate),
+                        amount: formatPaiseToINR(item.amountPaise),
+                      })}
                     </span>
                   </div>
                   <Link href={resolveCategoryRoute(item.category)}>
                     <Button size="sm" variant="outline">
-                      Review Module
+                      {t("notifications.reviewModule")}
                     </Button>
                   </Link>
                 </div>
@@ -94,6 +140,16 @@ export default function AdminNotificationsPage() {
           </Card>
         )}
       </div>
+
+      <ConfirmDialog
+        open={confirmReminders}
+        onClose={() => setConfirmReminders(false)}
+        onConfirm={() => reminders.mutate()}
+        loading={reminders.isPending}
+        title={t("notifications.generateReminders")}
+        description={t("notifications.remindersDescription", { days: REMINDER_DAYS })}
+        confirmLabel={t("common.confirm")}
+      />
     </AdminShell>
   );
 }

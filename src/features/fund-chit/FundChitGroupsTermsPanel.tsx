@@ -21,6 +21,7 @@ import { fundChitService } from "@/services/fund-chit.service";
 import { reportsService } from "@/services/reports.service";
 import { getErrorMessage } from "@/services/api-client";
 import { queryKeys } from "@/hooks/queries/query-keys";
+import { useAppPreferences } from "@/i18n/I18nContext";
 import {
   formatBpsToPercent,
   formatDateDDMMYYYY,
@@ -49,7 +50,9 @@ export function FundChitGroupsTermsPanel({
   selectedTermId: string;
   onSelectTerm: (id: string) => void;
 }) {
+  const { t, hasKey } = useAppPreferences();
   const queryClient = useQueryClient();
+  const statusLabel = (s: string) => (hasKey(`status.${s}`) ? t(`status.${s}`) : s);
 
   const [newGroupOpen, setNewGroupOpen] = useState(false);
   const [groupName, setGroupName] = useState("");
@@ -105,7 +108,7 @@ export function FundChitGroupsTermsPanel({
         description: groupDesc.trim() || undefined,
       }),
     onSuccess: (created) => {
-      toast.success(`Fund Chit group ${created.groupCode} created.`);
+      toast.success(t("fundChitAdmin.groupsTerms.groupCreated", { code: created.groupCode }));
       setNewGroupOpen(false);
       setGroupName("");
       setGroupCode("");
@@ -136,7 +139,7 @@ export function FundChitGroupsTermsPanel({
       return fundChitService.createTerm(selectedGroupId, payload);
     },
     onSuccess: (term) => {
-      toast.success(`Term ${term.termCode} saved.`);
+      toast.success(t("fundChitAdmin.groupsTerms.termSaved", { code: term.termCode }));
       setNewTermOpen(false);
       setRenewModeTerm(null);
       onSelectTerm(term.id);
@@ -148,7 +151,7 @@ export function FundChitGroupsTermsPanel({
   const generateCalMut = useMutation({
     mutationFn: (termId: string) => fundChitService.generateCalendar(termId),
     onSuccess: (cycles) => {
-      toast.success(`Generated ${cycles.length} IST collection cycle dates.`);
+      toast.success(t("fundChitAdmin.groupsTerms.calendarGenerated", { count: cycles.length }));
       invalidate();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -156,7 +159,7 @@ export function FundChitGroupsTermsPanel({
 
   const correctCycleMut = useMutation({
     mutationFn: () => {
-      if (!correctCycle) throw new Error("No cycle selected");
+      if (!correctCycle) throw new Error(t("fundChitAdmin.groupsTerms.errNoCycle"));
       return fundChitService.correctCycleDate(correctCycle.id, {
         newCollectionDate: correctDate,
         reason: correctReason.trim(),
@@ -164,7 +167,7 @@ export function FundChitGroupsTermsPanel({
       });
     },
     onSuccess: () => {
-      toast.success("Cycle collection date updated with audit trail.");
+      toast.success(t("fundChitAdmin.groupsTerms.cycleDateUpdated"));
       setCorrectCycle(null);
       setCorrectReason("");
       invalidate();
@@ -174,7 +177,7 @@ export function FundChitGroupsTermsPanel({
 
   const lifecycleMut = useMutation({
     mutationFn: () => {
-      if (!confirmAction) throw new Error("No action");
+      if (!confirmAction) throw new Error(t("fundChitAdmin.groupsTerms.errNoAction"));
       if (confirmAction.mode === "activate") {
         return fundChitService.activateTerm(confirmAction.term.id);
       }
@@ -183,8 +186,13 @@ export function FundChitGroupsTermsPanel({
       }
       return fundChitService.closeTerm(confirmAction.term.id, "Financial closure verified");
     },
-    onSuccess: (t) => {
-      toast.success(`Term ${t.termCode} status is now ${t.status}.`);
+    onSuccess: (updated) => {
+      toast.success(
+        t("fundChitAdmin.groupsTerms.termStatusChanged", {
+          code: updated.termCode,
+          status: statusLabel(updated.status),
+        }),
+      );
       setConfirmAction(null);
       invalidate();
     },
@@ -196,7 +204,7 @@ export function FundChitGroupsTermsPanel({
     try {
       const file = await reportsService.exportStatement("terms", "pdf", selectedTermId);
       triggerBlobDownload(file.blob, file.filename);
-      toast.success("Term statement PDF downloaded.");
+      toast.success(t("fundChitAdmin.groupsTerms.statementDownloaded"));
     } catch (err) {
       toast.error(getErrorMessage(err));
     }
@@ -215,9 +223,9 @@ export function FundChitGroupsTermsPanel({
             value={selectedGroupId}
             onChange={(e) => onSelectGroup(e.target.value)}
             className="w-64"
-            aria-label="Select Fund Chit group"
+            aria-label={t("fundChitAdmin.groupsTerms.selectGroupAria")}
           >
-            {groups.length === 0 && <option value="">No Fund Chit groups yet</option>}
+            {groups.length === 0 && <option value="">{t("fundChitAdmin.groupsTerms.noGroups")}</option>}
             {groups.map((g) => (
               <option key={g.id} value={g.id}>
                 {g.groupCode} — {g.groupName}
@@ -229,9 +237,9 @@ export function FundChitGroupsTermsPanel({
             value={activeTerm?.id ?? ""}
             onChange={(e) => onSelectTerm(e.target.value)}
             className="w-64"
-            aria-label="Select Fund Chit term"
+            aria-label={t("fundChitAdmin.groupsTerms.selectTermAria")}
           >
-            {terms.length === 0 && <option value="">No terms yet</option>}
+            {terms.length === 0 && <option value="">{t("fundChitAdmin.groupsTerms.noTerms")}</option>}
             {terms.map((term) => (
               <option key={term.id} value={term.id}>
                 {term.termCode} • T{term.termNumber} ({term.collectionSchedule} • {term.status})
@@ -242,7 +250,7 @@ export function FundChitGroupsTermsPanel({
 
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" onClick={() => setNewGroupOpen(true)}>
-            <Plus className="h-4 w-4" /> New Permanent Group
+            <Plus className="h-4 w-4" /> {t("fundChitAdmin.groupsTerms.newGroup")}
           </Button>
           {selectedGroupId && (
             <Button
@@ -252,7 +260,7 @@ export function FundChitGroupsTermsPanel({
                 setNewTermOpen(true);
               }}
             >
-              <Plus className="h-4 w-4" /> Create Term
+              <Plus className="h-4 w-4" /> {t("fundChitAdmin.groupsTerms.createTerm")}
             </Button>
           )}
         </div>
@@ -272,11 +280,22 @@ export function FundChitGroupsTermsPanel({
                     <StatusBadge status={activeTerm.status} />
                   </div>
                   <p className="text-xs text-[var(--text-secondary)] mt-1">
-                    Cycles: <strong>{activeTerm.durationCycles}</strong> • Start{" "}
-                    {formatDateDDMMYYYY(activeTerm.startDate)} • Savings Rate{" "}
-                    {formatBpsToPercent(activeTerm.savingsInterestRateBps)}/cycle • Penalty{" "}
-                    {formatPaiseToINR(activeTerm.penaltyAmountPaise)} (+
-                    {activeTerm.normalPaymentWindowDays}d / +{activeTerm.extendedPaymentWindowDays}d windows)
+                    {t("fundChitAdmin.groupsTerms.cyclesLabel")} <strong>{activeTerm.durationCycles}</strong> •{" "}
+                    {t("fundChitAdmin.groupsTerms.startLabel", {
+                      date: formatDateDDMMYYYY(activeTerm.startDate),
+                    })}{" "}
+                    •{" "}
+                    {t("fundChitAdmin.groupsTerms.savingsRateLabel", {
+                      rate: formatBpsToPercent(activeTerm.savingsInterestRateBps),
+                    })}{" "}
+                    •{" "}
+                    {t("fundChitAdmin.groupsTerms.penaltyLabel", {
+                      amount: formatPaiseToINR(activeTerm.penaltyAmountPaise),
+                    })}{" "}
+                    {t("fundChitAdmin.groupsTerms.windowsLabel", {
+                      normal: activeTerm.normalPaymentWindowDays,
+                      extended: activeTerm.extendedPaymentWindowDays,
+                    })}
                   </p>
                 </div>
 
@@ -288,7 +307,7 @@ export function FundChitGroupsTermsPanel({
                       disabled={generateCalMut.isPending}
                       onClick={() => generateCalMut.mutate(activeTerm.id)}
                     >
-                      <Calendar className="h-3.5 w-3.5" /> Generate Calendar
+                      <Calendar className="h-3.5 w-3.5" /> {t("fundChitAdmin.groupsTerms.generateCalendar")}
                     </Button>
                   )}
                   {activeTerm.status === "DRAFT" && (
@@ -296,7 +315,7 @@ export function FundChitGroupsTermsPanel({
                       size="sm"
                       onClick={() => setConfirmAction({ mode: "activate", term: activeTerm })}
                     >
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Activate Term
+                      <CheckCircle2 className="h-3.5 w-3.5" /> {t("fundChitAdmin.groupsTerms.activateTerm")}
                     </Button>
                   )}
                   {activeTerm.status === "ACTIVE" && (
@@ -305,7 +324,7 @@ export function FundChitGroupsTermsPanel({
                       variant="gold"
                       onClick={() => setConfirmAction({ mode: "mature", term: activeTerm })}
                     >
-                      Mark Matured
+                      {t("fundChitAdmin.groupsTerms.markMatured")}
                     </Button>
                   )}
                   {(activeTerm.status === "MATURED" || activeTerm.status === "SETTLEMENT_IN_PROGRESS") && (
@@ -319,7 +338,7 @@ export function FundChitGroupsTermsPanel({
                         setNewTermOpen(true);
                       }}
                     >
-                      <RefreshCw className="h-3.5 w-3.5" /> Renew to Next Term
+                      <RefreshCw className="h-3.5 w-3.5" /> {t("fundChitAdmin.groupsTerms.renewNext")}
                     </Button>
                   )}
                   {activeTerm.status === "SETTLEMENT_IN_PROGRESS" && (
@@ -328,11 +347,11 @@ export function FundChitGroupsTermsPanel({
                       variant="outline"
                       onClick={() => setConfirmAction({ mode: "close", term: activeTerm })}
                     >
-                      Financially Close Term
+                      {t("fundChitAdmin.groupsTerms.financiallyClose")}
                     </Button>
                   )}
                   <Button size="sm" variant="outline" onClick={() => void exportTermStatement()}>
-                    Statement PDF
+                    {t("fundChitAdmin.groupsTerms.statementPdf")}
                   </Button>
                 </div>
               </div>
@@ -340,25 +359,25 @@ export function FundChitGroupsTermsPanel({
               {fb && (
                 <div className="grid gap-3 sm:grid-cols-4 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-canvas)] p-3 text-xs">
                   <div>
-                    <span className="text-[var(--text-secondary)] block">Actual Term Cash</span>
+                    <span className="text-[var(--text-secondary)] block">{t("fundChitAdmin.groupsTerms.actualTermCash")}</span>
                     <strong className="text-sm text-[#166534] tabular-nums">
                       {formatPaiseToINR(fb.actualTermCashBalancePaise)}
                     </strong>
                   </div>
                   <div>
-                    <span className="text-[var(--text-secondary)] block">Term Available Funds</span>
+                    <span className="text-[var(--text-secondary)] block">{t("fundChitAdmin.groupsTerms.availableFunds")}</span>
                     <strong className="text-sm tabular-nums">
                       {formatPaiseToINR(fb.effectiveAvailableFundsPaise)}
                     </strong>
                   </div>
                   <div>
-                    <span className="text-[var(--text-secondary)] block">Term Cash Inflows</span>
+                    <span className="text-[var(--text-secondary)] block">{t("fundChitAdmin.groupsTerms.cashInflows")}</span>
                     <strong className="text-sm tabular-nums">
                       {formatPaiseToINR(fb.termCashInflowsPaise)}
                     </strong>
                   </div>
                   <div>
-                    <span className="text-[var(--text-secondary)] block">Term Cash Outflows</span>
+                    <span className="text-[var(--text-secondary)] block">{t("fundChitAdmin.groupsTerms.cashOutflows")}</span>
                     <strong className="text-sm tabular-nums">
                       {formatPaiseToINR(fb.termCashOutflowsPaise)}
                     </strong>
@@ -372,7 +391,10 @@ export function FundChitGroupsTermsPanel({
           <Card>
             <CardHeader>
               <CardTitle>
-                Collection Calendar ({cycles.length} cycles — {activeTerm.collectionSchedule})
+                {t("fundChitAdmin.groupsTerms.calendarTitle", {
+                  count: cycles.length,
+                  schedule: activeTerm.collectionSchedule,
+                })}
               </CardTitle>
             </CardHeader>
             <CardContent className="p-0 overflow-x-auto max-h-80 overflow-y-auto">
@@ -382,28 +404,30 @@ export function FundChitGroupsTermsPanel({
                 <ErrorState error={calendarQuery.error} />
               ) : cycles.length === 0 ? (
                 <div className="p-5 text-xs text-[var(--text-secondary)]">
-                  Click <strong>Generate Calendar</strong> above to compute astronomical IST Amavasai/Pournami or monthly collection dates.
+                  {t("fundChitAdmin.groupsTerms.calendarEmptyPrefix")}{" "}
+                  <strong>{t("fundChitAdmin.groupsTerms.generateCalendar")}</strong>{" "}
+                  {t("fundChitAdmin.groupsTerms.calendarEmptySuffix")}
                 </div>
               ) : (
                 <table className="w-full text-left text-xs">
                   <thead className="sticky top-0 bg-[var(--surface)] border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
                     <tr>
-                      <th className="px-4 py-2">Cycle</th>
-                      <th className="px-4 py-2">Collection Date (IST)</th>
-                      <th className="px-4 py-2">Normal Due (+5d)</th>
-                      <th className="px-4 py-2">Extended (+10d)</th>
-                      <th className="px-4 py-2">Source</th>
-                      <th className="px-4 py-2 text-right">Correction</th>
+                      <th className="px-4 py-2">{t("fundChitAdmin.groupsTerms.colCycle")}</th>
+                      <th className="px-4 py-2">{t("fundChitAdmin.groupsTerms.colCollectionDateIst")}</th>
+                      <th className="px-4 py-2">{t("fundChitAdmin.groupsTerms.colNormalDue")}</th>
+                      <th className="px-4 py-2">{t("fundChitAdmin.groupsTerms.colExtended")}</th>
+                      <th className="px-4 py-2">{t("fundChitAdmin.groupsTerms.colSource")}</th>
+                      <th className="px-4 py-2 text-right">{t("fundChitAdmin.groupsTerms.colCorrection")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border-soft)]">
                     {cycles.map((c) => (
                       <tr key={c.id}>
-                        <td className="px-4 py-2 font-semibold">Cycle {c.cycleNumber}</td>
+                        <td className="px-4 py-2 font-semibold">{t("fundChitAdmin.groupsTerms.cycleN", { cycle: c.cycleNumber })}</td>
                         <td className="px-4 py-2 tabular-nums">
                           {formatDateDDMMYYYY(c.collectionDate)}
                           {c.isManuallyAdjusted && (
-                            <span className="ml-1.5 text-[10px] text-[#D97706]">(Corrected)</span>
+                            <span className="ml-1.5 text-[10px] text-[#D97706]">{t("fundChitAdmin.groupsTerms.corrected")}</span>
                           )}
                         </td>
                         <td className="px-4 py-2 tabular-nums">{formatDateDDMMYYYY(c.normalDueDate)}</td>
@@ -423,7 +447,7 @@ export function FundChitGroupsTermsPanel({
                               setCorrectReason("");
                             }}
                           >
-                            Correct Date
+                            {t("fundChitAdmin.groupsTerms.correctDate")}
                           </Button>
                         </td>
                       </tr>
@@ -440,7 +464,7 @@ export function FundChitGroupsTermsPanel({
       <Modal
         open={newGroupOpen}
         onClose={() => setNewGroupOpen(false)}
-        title="Create Permanent Fund Chit Group"
+        title={t("fundChitAdmin.groupsTerms.createGroupTitle")}
       >
         <form
           onSubmit={(e) => {
@@ -451,35 +475,35 @@ export function FundChitGroupsTermsPanel({
         >
           <div>
             <Label htmlFor="fc-gname" required>
-              Group Name
+              {t("fundChitAdmin.groupsTerms.groupName")}
             </Label>
             <Input
               id="fc-gname"
               required
-              placeholder="e.g. Sri Ramajeyam Amavasai & Fund Chit"
+              placeholder={t("fundChitAdmin.groupsTerms.groupNamePlaceholder")}
               value={groupName}
               onChange={(e) => setGroupName(e.target.value)}
             />
           </div>
           <div>
-            <Label htmlFor="fc-gcode">Group Code (Optional)</Label>
+            <Label htmlFor="fc-gcode">{t("fundChitAdmin.groupsTerms.groupCodeOptional")}</Label>
             <Input
               id="fc-gcode"
-              placeholder="Auto-generated if empty"
+              placeholder={t("fundChitAdmin.groupsTerms.autoGenerated")}
               value={groupCode}
               onChange={(e) => setGroupCode(e.target.value)}
             />
           </div>
           <div>
-            <Label htmlFor="fc-gdesc">Description</Label>
+            <Label htmlFor="fc-gdesc">{t("fundChitAdmin.groupsTerms.description")}</Label>
             <Input id="fc-gdesc" value={groupDesc} onChange={(e) => setGroupDesc(e.target.value)} />
           </div>
           <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
             <Button variant="outline" onClick={() => setNewGroupOpen(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={createGroupMut.isPending}>
-              Create Permanent Group
+              {t("fundChitAdmin.groupsTerms.createGroupSubmit")}
             </Button>
           </div>
         </form>
@@ -494,10 +518,10 @@ export function FundChitGroupsTermsPanel({
         }}
         title={
           renewModeTerm
-            ? `Renew Term #${renewModeTerm.termNumber} to New Term`
-            : "Create Fund Chit Term"
+            ? t("fundChitAdmin.groupsTerms.renewTitle", { number: renewModeTerm.termNumber })
+            : t("fundChitAdmin.groupsTerms.createTermTitle")
         }
-        description="Amavasai, Pournami, and Monthly are collection schedules under the single Fund Chit product. Previous term records remain completely isolated."
+        description={t("fundChitAdmin.groupsTerms.termModalDescription")}
       >
         <form
           onSubmit={(e) => {
@@ -509,21 +533,21 @@ export function FundChitGroupsTermsPanel({
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="t-sched" required>
-                Collection Schedule
+                {t("fundChitAdmin.groupsTerms.collectionSchedule")}
               </Label>
               <Select
                 id="t-sched"
                 value={schedule}
                 onChange={(e) => setSchedule(e.target.value as CollectionSchedule)}
               >
-                <option value="AMAVASAI">AMAVASAI (Astronomical New Moon IST)</option>
-                <option value="POURNAMI">POURNAMI (Astronomical Full Moon IST)</option>
-                <option value="MONTHLY">MONTHLY (Calendar Day)</option>
+                <option value="AMAVASAI">{t("fundChitAdmin.groupsTerms.optAmavasai")}</option>
+                <option value="POURNAMI">{t("fundChitAdmin.groupsTerms.optPournami")}</option>
+                <option value="MONTHLY">{t("fundChitAdmin.groupsTerms.optMonthly")}</option>
               </Select>
             </div>
             <div>
               <Label htmlFor="t-dur" required>
-                Duration Cycles
+                {t("fundChitAdmin.groupsTerms.durationCycles")}
               </Label>
               <Input
                 id="t-dur"
@@ -537,7 +561,7 @@ export function FundChitGroupsTermsPanel({
             </div>
             <div>
               <Label htmlFor="t-start" required>
-                Start Date (IST)
+                {t("fundChitAdmin.groupsTerms.startDateIst")}
               </Label>
               <Input
                 id="t-start"
@@ -549,7 +573,7 @@ export function FundChitGroupsTermsPanel({
             </div>
             {schedule === "MONTHLY" && (
               <div>
-                <Label htmlFor="t-mday">Monthly Collection Day (1–31)</Label>
+                <Label htmlFor="t-mday">{t("fundChitAdmin.groupsTerms.monthlyDay")}</Label>
                 <Input
                   id="t-mday"
                   type="number"
@@ -562,7 +586,7 @@ export function FundChitGroupsTermsPanel({
             )}
             <div>
               <Label htmlFor="t-bps" required>
-                Savings Interest (bps/cycle — 100 = 1%)
+                {t("fundChitAdmin.groupsTerms.savingsInterestBps")}
               </Label>
               <Input
                 id="t-bps"
@@ -574,7 +598,7 @@ export function FundChitGroupsTermsPanel({
             </div>
             <div>
               <Label htmlFor="t-pen" required>
-                Recurring Fixed Penalty (₹)
+                {t("fundChitAdmin.groupsTerms.recurringPenalty")}
               </Label>
               <Input
                 id="t-pen"
@@ -593,10 +617,12 @@ export function FundChitGroupsTermsPanel({
                 setRenewModeTerm(null);
               }}
             >
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={saveTermMut.isPending}>
-              {renewModeTerm ? "Create Renewal Term" : "Create Term"}
+              {renewModeTerm
+                ? t("fundChitAdmin.groupsTerms.createRenewal")
+                : t("fundChitAdmin.groupsTerms.createTerm")}
             </Button>
           </div>
         </form>
@@ -606,7 +632,9 @@ export function FundChitGroupsTermsPanel({
       <Modal
         open={Boolean(correctCycle)}
         onClose={() => setCorrectCycle(null)}
-        title={`Audited Date Correction — Cycle ${correctCycle?.cycleNumber ?? ""}`}
+        title={t("fundChitAdmin.groupsTerms.correctionTitle", {
+          cycle: correctCycle?.cycleNumber ?? "",
+        })}
       >
         <form
           onSubmit={(e) => {
@@ -617,7 +645,7 @@ export function FundChitGroupsTermsPanel({
         >
           <div>
             <Label htmlFor="cc-date" required>
-              New Collection Date
+              {t("fundChitAdmin.groupsTerms.newCollectionDate")}
             </Label>
             <Input
               id="cc-date"
@@ -629,7 +657,7 @@ export function FundChitGroupsTermsPanel({
           </div>
           <div>
             <Label htmlFor="cc-reason" required>
-              Mandatory Audit Reason
+              {t("fundChitAdmin.groupsTerms.auditReason")}
             </Label>
             <Input
               id="cc-reason"
@@ -641,10 +669,10 @@ export function FundChitGroupsTermsPanel({
           </div>
           <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
             <Button variant="outline" onClick={() => setCorrectCycle(null)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={correctCycleMut.isPending}>
-              Save Audited Correction
+              {t("fundChitAdmin.groupsTerms.saveCorrection")}
             </Button>
           </div>
         </form>
@@ -656,13 +684,13 @@ export function FundChitGroupsTermsPanel({
         onConfirm={() => lifecycleMut.mutate()}
         title={
           confirmAction?.mode === "activate"
-            ? "Activate Fund Chit Term"
+            ? t("fundChitAdmin.groupsTerms.activateTitle")
             : confirmAction?.mode === "mature"
-              ? "Mark Fund Chit Term Matured"
-              : "Financially Close Fund Chit Term"
+              ? t("fundChitAdmin.groupsTerms.matureTitle")
+              : t("fundChitAdmin.groupsTerms.closeTitle")
         }
-        description="This transitions the Fund Chit term lifecycle status."
-        confirmLabel="Confirm Transition"
+        description={t("fundChitAdmin.groupsTerms.transitionDescription")}
+        confirmLabel={t("fundChitAdmin.groupsTerms.confirmTransition")}
         loading={lifecycleMut.isPending}
       />
     </div>

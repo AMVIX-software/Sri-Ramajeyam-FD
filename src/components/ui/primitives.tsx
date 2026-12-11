@@ -3,6 +3,7 @@
 import React from "react";
 import { cn } from "@/lib/utils";
 import { X } from "lucide-react";
+import { useAppPreferences } from "@/i18n/I18nContext";
 
 type ButtonVariant = "primary" | "secondary" | "outline" | "ghost" | "danger" | "gold";
 type ButtonSize = "sm" | "md" | "lg" | "icon";
@@ -186,6 +187,7 @@ export function Modal({
   children: React.ReactNode;
   maxWidth?: string;
 }) {
+  const { t } = useAppPreferences();
   if (!open) return null;
   return (
     <div
@@ -212,7 +214,7 @@ export function Modal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close dialog"
+            aria-label={t("common.closeDialog")}
             className="rounded-lg p-1.5 text-[var(--text-secondary)] hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <X className="h-4 w-4" />

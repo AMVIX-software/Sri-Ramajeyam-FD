@@ -82,7 +82,7 @@ export default function MemberFundChitPage() {
   const createReqMut = useMutation({
     mutationFn: () => {
       const paise = rupeesToPaise(reqAmount);
-      if (!reqEnrollmentId || !paise || paise <= 0) throw new Error("Enter valid amount & enrollment");
+      if (!reqEnrollmentId || !paise || paise <= 0) throw new Error(t("memberPages.savings.invalidInput"));
       return fundChitService.createFundRequest({
         enrollmentId: reqEnrollmentId,
         requestedAmountPaise: paise,
@@ -90,7 +90,7 @@ export default function MemberFundChitPage() {
       });
     },
     onSuccess: (r) => {
-      toast.success(`Fund request ${r.requestCode} submitted.`);
+      toast.success(t("memberPages.savings.fundRequestSubmitted", { code: r.requestCode }));
       setFundReqOpen(false);
       invalidate();
     },
@@ -104,7 +104,7 @@ export default function MemberFundChitPage() {
         acceptanceEvidence: "Accepted by member via Member Portal",
       }),
     onSuccess: () => {
-      toast.success("Proposed fund terms accepted.");
+      toast.success(t("memberPages.savings.termsAccepted"));
       invalidate();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -113,7 +113,7 @@ export default function MemberFundChitPage() {
   const declineTermsMut = useMutation({
     mutationFn: (id: string) => fundChitService.declineFundTerms(id, "Declined by member"),
     onSuccess: () => {
-      toast.success("Proposed fund terms declined.");
+      toast.success(t("memberPages.savings.termsDeclined"));
       invalidate();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -127,7 +127,7 @@ export default function MemberFundChitPage() {
         reason: exitReason.trim(),
       }),
     onSuccess: (er) => {
-      toast.success(`Early exit request ${er.requestCode} submitted.`);
+      toast.success(t("memberPages.savings.exitSubmitted", { code: er.requestCode }));
       setExitOpen(false);
       setExitReason("");
       invalidate();
@@ -147,15 +147,15 @@ export default function MemberFundChitPage() {
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="rounded-xl border border-amber-200 bg-amber-50/70 dark:bg-amber-950/30 dark:border-amber-900 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
-            Savings interest estimates represent maximum cycle-weighted eligibility — actual member benefits require admin approval.
+            {t("memberPages.savings.disclaimer")}
           </div>
           {enrollments.length > 0 && (
             <div className="flex gap-2">
               <Button size="sm" onClick={() => setFundReqOpen(true)}>
-                <Plus className="h-4 w-4" /> Request Fund
+                <Plus className="h-4 w-4" /> {t("memberPages.savings.requestFund")}
               </Button>
               <Button size="sm" variant="outline" onClick={() => setExitOpen(true)}>
-                Request Early Exit
+                {t("memberPages.savings.requestEarlyExit")}
               </Button>
             </div>
           )}
@@ -168,7 +168,7 @@ export default function MemberFundChitPage() {
             // A failed sub-query must not be shown as "no fund requests / no dues / no penalties".
             <ErrorState
               key={i}
-              title="Some Fund Chit details could not be loaded"
+              title={t("memberPages.savings.partialLoadError")}
               error={q.error}
               onRetry={() => {
                 void requestsQuery.refetch();
@@ -186,8 +186,8 @@ export default function MemberFundChitPage() {
           <LoadingState rows={4} />
         ) : enrollments.length === 0 ? (
           <EmptyState
-            title="No Fund Chit enrollments"
-            description="Enrollments across Amavasai, Pournami, or Monthly Fund Chit terms appear independently here."
+            title={t("memberPages.savings.emptyTitle")}
+            description={t("memberPages.savings.emptyDesc")}
             icon={PiggyBank}
           />
         ) : (
@@ -195,7 +195,7 @@ export default function MemberFundChitPage() {
             {/* My Fund Chit Enrollments */}
             <Card>
               <CardHeader>
-                <CardTitle>My Fund Chit Enrollments ({enrollments.length})</CardTitle>
+                <CardTitle>{t("memberPages.savings.enrollmentsHeading", { count: enrollments.length })}</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 {enrollments.map((e) => (
@@ -206,9 +206,11 @@ export default function MemberFundChitPage() {
                     <div>
                       <span className="font-mono font-bold text-[#166534]">{e.enrollmentCode}</span>
                       <p className="text-[var(--text-secondary)] mt-0.5">
-                        Cycle Savings: <strong>{formatPaiseToINR(e.savingsAmountPaise)}</strong> •
-                        Total Scheduled: <strong>{formatPaiseToINR(e.totalScheduledSavingsPaise)}</strong>{" "}
-                        • Joined Cycle {e.joiningCycleNumber}
+                        {t("memberPages.savings.enrollmentLine", {
+                          savings: formatPaiseToINR(e.savingsAmountPaise),
+                          total: formatPaiseToINR(e.totalScheduledSavingsPaise),
+                          cycle: e.joiningCycleNumber,
+                        })}
                       </p>
                     </div>
                     <StatusBadge status={e.status} />
@@ -221,7 +223,7 @@ export default function MemberFundChitPage() {
             {requests.length > 0 && (
               <Card>
                 <CardHeader>
-                  <CardTitle>My Fund Requests ({requests.length})</CardTitle>
+                  <CardTitle>{t("memberPages.savings.requestsHeading", { count: requests.length })}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3 text-xs">
                   {requests.map((r) => (
@@ -235,17 +237,18 @@ export default function MemberFundChitPage() {
                           <StatusBadge status={r.status} />
                         </div>
                         <p className="text-[var(--text-secondary)] mt-1">
-                          Requested: {formatPaiseToINR(r.requestedAmountPaise)}
-                          {r.proposedAmountPaise && (
-                            <>
-                              {" "}
-                              • Admin Proposed: <strong>{formatPaiseToINR(r.proposedAmountPaise)}</strong> (
-                              {r.proposedInterestType === "PERCENTAGE"
-                                ? formatBpsToPercent(r.proposedInterestRateBps)
-                                : formatPaiseToINR(r.proposedFixedInterestPaise)}
-                              )
-                            </>
-                          )}
+                          {t("memberPages.savings.requested", {
+                            amount: formatPaiseToINR(r.requestedAmountPaise),
+                          })}
+                          {r.proposedAmountPaise
+                            ? ` • ${t("memberPages.savings.adminProposed", {
+                                amount: formatPaiseToINR(r.proposedAmountPaise),
+                                terms:
+                                  r.proposedInterestType === "PERCENTAGE"
+                                    ? formatBpsToPercent(r.proposedInterestRateBps)
+                                    : formatPaiseToINR(r.proposedFixedInterestPaise),
+                              })}`
+                            : null}
                         </p>
                       </div>
                       {r.status === "AWAITING_MEMBER_ACCEPTANCE" && (
@@ -255,7 +258,7 @@ export default function MemberFundChitPage() {
                             disabled={acceptTermsMut.isPending}
                             onClick={() => acceptTermsMut.mutate(r)}
                           >
-                            <Check className="h-3.5 w-3.5" /> Accept Negotiated Terms
+                            <Check className="h-3.5 w-3.5" /> {t("memberPages.savings.acceptTerms")}
                           </Button>
                           <Button
                             size="sm"
@@ -263,7 +266,7 @@ export default function MemberFundChitPage() {
                             disabled={declineTermsMut.isPending}
                             onClick={() => declineTermsMut.mutate(r.id)}
                           >
-                            <XCircle className="h-3.5 w-3.5" /> Decline
+                            <XCircle className="h-3.5 w-3.5" /> {t("memberPages.savings.decline")}
                           </Button>
                         </div>
                       )}
@@ -277,7 +280,7 @@ export default function MemberFundChitPage() {
             {agreements.length > 0 && (
               <Card>
                 <CardHeader>
-                  <CardTitle>My Fund Agreements ({agreements.length})</CardTitle>
+                  <CardTitle>{t("memberPages.savings.agreementsHeading", { count: agreements.length })}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2.5 text-xs">
                   {agreements.map((ag) => (
@@ -290,11 +293,11 @@ export default function MemberFundChitPage() {
                           {ag.agreementCode}
                         </span>
                         <p className="text-[var(--text-secondary)] mt-0.5">
-                          Distributed: {formatPaiseToINR(ag.totalDistributedPrincipalPaise)} • Repaid:{" "}
-                          {formatPaiseToINR(ag.totalPrincipalRepaidPaise)} • Outstanding:{" "}
-                          <strong className="text-[#DC2626]">
-                            {formatPaiseToINR(ag.outstandingPrincipalPaise)}
-                          </strong>
+                          {t("memberPages.savings.agreementLine", {
+                            distributed: formatPaiseToINR(ag.totalDistributedPrincipalPaise),
+                            repaid: formatPaiseToINR(ag.totalPrincipalRepaidPaise),
+                            outstanding: formatPaiseToINR(ag.outstandingPrincipalPaise),
+                          })}
                         </p>
                       </div>
                       <StatusBadge status={ag.agreementStatus} />
@@ -307,14 +310,17 @@ export default function MemberFundChitPage() {
             {interestDues.length > 0 && (
               <Card>
                 <CardHeader>
-                  <CardTitle>Fund Interest Obligations ({interestDues.length})</CardTitle>
+                  <CardTitle>{t("memberPages.savings.interestHeading", { count: interestDues.length })}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2 text-xs">
                   {interestDues.map((d) => (
                     <div key={d.id} className="rounded-xl border border-[var(--border-soft)] p-3 flex justify-between">
                       <span>
-                        {d.interestDueCode} (Cycle {d.interestCycleNumber}) • Due{" "}
-                        {formatDateDDMMYYYY(d.effectivePaymentDeadline)}
+                        {t("memberPages.savings.interestLine", {
+                          code: d.interestDueCode,
+                          cycle: d.interestCycleNumber,
+                          date: formatDateDDMMYYYY(d.effectivePaymentDeadline),
+                        })}
                       </span>
                       <div className="flex items-center gap-2">
                         <strong className="tabular-nums">{formatPaiseToINR(d.outstandingInterestPaise)}</strong>
@@ -329,7 +335,7 @@ export default function MemberFundChitPage() {
             {penalties.length > 0 && (
               <Card>
                 <CardHeader>
-                  <CardTitle>Penalties ({penalties.length})</CardTitle>
+                  <CardTitle>{t("memberPages.savings.penaltiesHeading", { count: penalties.length })}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2 text-xs">
                   {penalties.map((p) => (
@@ -352,7 +358,7 @@ export default function MemberFundChitPage() {
             {settlements.length > 0 && (
               <Card>
                 <CardHeader>
-                  <CardTitle>Maturity & Early Exit Settlements ({settlements.length})</CardTitle>
+                  <CardTitle>{t("memberPages.savings.settlementsHeading", { count: settlements.length })}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2.5 text-xs">
                   {settlements.map((s) => (
@@ -362,12 +368,12 @@ export default function MemberFundChitPage() {
                         <StatusBadge status={s.settlementStatus} />
                       </div>
                       <p className="text-[var(--text-secondary)]">
-                        Gross: {formatPaiseToINR(s.grossScheduledMaturityPaise)} • Savings Ded:{" "}
-                        {formatPaiseToINR(s.savingsDeductionPaise)} • Net Payable:{" "}
-                        <strong className="text-[#166534]">
-                          {formatPaiseToINR(s.netMaturityPayablePaise)}
-                        </strong>{" "}
-                        • Pending Settlement: {formatPaiseToINR(s.pendingSettlementPaise)}
+                        {t("memberPages.savings.settlementLine", {
+                          gross: formatPaiseToINR(s.grossScheduledMaturityPaise),
+                          ded: formatPaiseToINR(s.savingsDeductionPaise),
+                          net: formatPaiseToINR(s.netMaturityPayablePaise),
+                          pending: formatPaiseToINR(s.pendingSettlementPaise),
+                        })}
                       </p>
                     </div>
                   ))}
@@ -379,7 +385,7 @@ export default function MemberFundChitPage() {
       </div>
 
       {/* Request Fund Modal */}
-      <Modal open={fundReqOpen} onClose={() => setFundReqOpen(false)} title="Submit Fund Request">
+      <Modal open={fundReqOpen} onClose={() => setFundReqOpen(false)} title={t("memberPages.savings.fundModalTitle")}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -389,7 +395,7 @@ export default function MemberFundChitPage() {
         >
           <div>
             <Label htmlFor="mfr-enr" required>
-              My Fund Chit Enrollment
+              {t("memberPages.savings.myEnrollment")}
             </Label>
             <Select
               id="mfr-enr"
@@ -397,17 +403,17 @@ export default function MemberFundChitPage() {
               value={reqEnrollmentId}
               onChange={(e) => setReqEnrollmentId(e.target.value)}
             >
-              <option value="">-- Choose enrollment --</option>
+              <option value="">{t("memberPages.savings.chooseEnrollment")}</option>
               {enrollments.map((e) => (
                 <option key={e.id} value={e.id}>
-                  {e.enrollmentCode} (Savings {formatPaiseToINR(e.savingsAmountPaise)}/cycle)
+                  {t("memberPages.savings.optionSavings", { code: e.enrollmentCode, amount: formatPaiseToINR(e.savingsAmountPaise) })}
                 </option>
               ))}
             </Select>
           </div>
           <div>
             <Label htmlFor="mfr-amt" required>
-              Requested Amount (₹)
+              {t("memberPages.savings.requestedAmount")}
             </Label>
             <Input
               id="mfr-amt"
@@ -418,22 +424,22 @@ export default function MemberFundChitPage() {
             />
           </div>
           <div>
-            <Label htmlFor="mfr-purp">Purpose</Label>
+            <Label htmlFor="mfr-purp">{t("memberPages.savings.purpose")}</Label>
             <Input id="mfr-purp" value={reqPurpose} onChange={(e) => setReqPurpose(e.target.value)} />
           </div>
           <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
             <Button variant="outline" onClick={() => setFundReqOpen(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={createReqMut.isPending}>
-              Submit Request
+              {t("memberPages.savings.submitRequest")}
             </Button>
           </div>
         </form>
       </Modal>
 
       {/* Early Exit Request Modal */}
-      <Modal open={exitOpen} onClose={() => setExitOpen(false)} title="Request Early Exit">
+      <Modal open={exitOpen} onClose={() => setExitOpen(false)} title={t("memberPages.savings.exitModalTitle")}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -443,7 +449,7 @@ export default function MemberFundChitPage() {
         >
           <div>
             <Label htmlFor="mee-enr" required>
-              Fund Chit Enrollment
+              {t("memberPages.savings.fundEnrollment")}
             </Label>
             <Select
               id="mee-enr"
@@ -451,7 +457,7 @@ export default function MemberFundChitPage() {
               value={exitEnrollmentId}
               onChange={(e) => setExitEnrollmentId(e.target.value)}
             >
-              <option value="">-- Choose enrollment --</option>
+              <option value="">{t("memberPages.savings.chooseEnrollment")}</option>
               {enrollments.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.enrollmentCode}
@@ -461,7 +467,7 @@ export default function MemberFundChitPage() {
           </div>
           <div>
             <Label htmlFor="mee-reason" required>
-              Reason for Early Exit
+              {t("memberPages.savings.exitReason")}
             </Label>
             <Input
               id="mee-reason"
@@ -473,10 +479,10 @@ export default function MemberFundChitPage() {
           </div>
           <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
             <Button variant="outline" onClick={() => setExitOpen(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={earlyExitMut.isPending}>
-              Submit Early Exit
+              {t("memberPages.savings.submitExit")}
             </Button>
           </div>
         </form>

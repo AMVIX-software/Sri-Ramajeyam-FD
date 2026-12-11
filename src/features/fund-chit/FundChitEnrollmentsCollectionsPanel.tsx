@@ -21,6 +21,7 @@ import { fundChitService } from "@/services/fund-chit.service";
 import { membersService } from "@/services/members.service";
 import { getErrorMessage } from "@/services/api-client";
 import { queryKeys } from "@/hooks/queries/query-keys";
+import { useAppPreferences } from "@/i18n/I18nContext";
 import {
   formatDateDDMMYYYY,
   formatPaiseToINR,
@@ -40,6 +41,7 @@ export function FundChitEnrollmentsCollectionsPanel({
 }: {
   termId: string;
 }) {
+  const { t } = useAppPreferences();
   const queryClient = useQueryClient();
 
   const [enrollOpen, setEnrollOpen] = useState(false);
@@ -98,7 +100,7 @@ export function FundChitEnrollmentsCollectionsPanel({
     mutationFn: () => {
       const amountPaise = rupeesToPaise(savingsRupees);
       if (!memberId || !amountPaise || amountPaise <= 0) {
-        throw new Error("Select member and valid fixed savings amount.");
+        throw new Error(t("fundChitAdmin.enrollments.errSelectMember"));
       }
       return fundChitService.createEnrollment({
         memberId,
@@ -108,7 +110,7 @@ export function FundChitEnrollmentsCollectionsPanel({
       });
     },
     onSuccess: (created) => {
-      toast.success(`Fund Chit enrollment ${created.enrollmentCode} created.`);
+      toast.success(t("fundChitAdmin.enrollments.enrollCreated", { code: created.enrollmentCode }));
       setEnrollOpen(false);
       invalidate();
     },
@@ -122,7 +124,7 @@ export function FundChitEnrollmentsCollectionsPanel({
         includeFutureCycles: true,
       }),
     onSuccess: () => {
-      toast.success("Savings cycle obligations generated.");
+      toast.success(t("fundChitAdmin.enrollments.obligationsGenerated"));
       invalidate();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -131,7 +133,7 @@ export function FundChitEnrollmentsCollectionsPanel({
   const genPenaltyMut = useMutation({
     mutationFn: () => fundChitService.generatePenalties({ termId }),
     onSuccess: () => {
-      toast.success("Overdue recurring penalty assessment check completed.");
+      toast.success(t("fundChitAdmin.enrollments.penaltyCheckDone"));
       invalidate();
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -139,9 +141,9 @@ export function FundChitEnrollmentsCollectionsPanel({
 
   const payMut = useMutation({
     mutationFn: () => {
-      if (!payTarget) throw new Error("No enrollment selected");
+      if (!payTarget) throw new Error(t("fundChitAdmin.enrollments.errNoEnrollment"));
       const paise = rupeesToPaise(payRupees);
-      if (!paise || paise <= 0) throw new Error("Enter positive amount");
+      if (!paise || paise <= 0) throw new Error(t("fundChitAdmin.enrollments.errPositiveAmount"));
       return fundChitService.recordSavingsPayment(
         {
           enrollmentId: payTarget.id,
@@ -155,7 +157,7 @@ export function FundChitEnrollmentsCollectionsPanel({
       );
     },
     onSuccess: (res) => {
-      toast.success(`Savings deposit ${res.paymentCode} recorded.`);
+      toast.success(t("fundChitAdmin.enrollments.depositRecorded", { code: res.paymentCode }));
       setPayTarget(null);
       setPayKey("");
       invalidate();
@@ -165,11 +167,11 @@ export function FundChitEnrollmentsCollectionsPanel({
 
   const waiveMut = useMutation({
     mutationFn: () => {
-      if (!waiveTarget) throw new Error("No penalty selected");
+      if (!waiveTarget) throw new Error(t("fundChitAdmin.enrollments.errNoPenalty"));
       return fundChitService.waivePenalty(waiveTarget.id, waiveReason.trim(), waiveKey);
     },
     onSuccess: () => {
-      toast.success("Penalty waived and ledger adjustment posted.");
+      toast.success(t("fundChitAdmin.enrollments.penaltyWaived"));
       setWaiveTarget(null);
       setWaiveReason("");
       setWaiveKey("");
@@ -182,7 +184,7 @@ export function FundChitEnrollmentsCollectionsPanel({
     return (
       <Card>
         <CardContent className="text-xs text-[var(--text-secondary)]">
-          Select or create a Fund Chit Term in Tab 1 first.
+          {t("fundChitAdmin.enrollments.selectTermFirst")}
         </CardContent>
       </Card>
     );
@@ -197,7 +199,7 @@ export function FundChitEnrollmentsCollectionsPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={() => setEnrollOpen(true)}>
-            <Plus className="h-4 w-4" /> Enroll Member
+            <Plus className="h-4 w-4" /> {t("fundChitAdmin.enrollments.enrollMember")}
           </Button>
           <Button
             size="sm"
@@ -205,7 +207,7 @@ export function FundChitEnrollmentsCollectionsPanel({
             disabled={genOblMut.isPending}
             onClick={() => genOblMut.mutate()}
           >
-            Generate Savings Obligations
+            {t("fundChitAdmin.enrollments.generateObligations")}
           </Button>
           <Button
             size="sm"
@@ -213,7 +215,7 @@ export function FundChitEnrollmentsCollectionsPanel({
             disabled={genPenaltyMut.isPending}
             onClick={() => genPenaltyMut.mutate()}
           >
-            Assess Overdue Penalties
+            {t("fundChitAdmin.enrollments.assessPenalties")}
           </Button>
         </div>
       </div>
@@ -221,7 +223,7 @@ export function FundChitEnrollmentsCollectionsPanel({
       {/* Enrollments */}
       <Card>
         <CardHeader>
-          <CardTitle>Term Enrollments ({enrollments.length})</CardTitle>
+          <CardTitle>{t("fundChitAdmin.enrollments.termEnrollments", { count: enrollments.length })}</CardTitle>
         </CardHeader>
         <CardContent className="p-0 overflow-x-auto">
           {enrollmentsQuery.isLoading ? (
@@ -229,16 +231,16 @@ export function FundChitEnrollmentsCollectionsPanel({
           ) : enrollmentsQuery.isError ? (
             <ErrorState error={enrollmentsQuery.error} />
           ) : enrollments.length === 0 ? (
-            <div className="p-5 text-xs text-[var(--text-secondary)]">No enrollments in this term.</div>
+            <div className="p-5 text-xs text-[var(--text-secondary)]">{t("fundChitAdmin.enrollments.noEnrollments")}</div>
           ) : (
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
-                  <th className="px-4 py-2.5">Enrollment / Member</th>
-                  <th className="px-4 py-2.5">Fixed Savings / Cycle</th>
-                  <th className="px-4 py-2.5">Total Scheduled</th>
-                  <th className="px-4 py-2.5">Status</th>
-                  <th className="px-4 py-2.5 text-right">Collect Savings</th>
+                  <th className="px-4 py-2.5">{t("fundChitAdmin.enrollments.colEnrollmentMember")}</th>
+                  <th className="px-4 py-2.5">{t("fundChitAdmin.enrollments.colFixedSavings")}</th>
+                  <th className="px-4 py-2.5">{t("fundChitAdmin.enrollments.colTotalScheduled")}</th>
+                  <th className="px-4 py-2.5">{t("common.status")}</th>
+                  <th className="px-4 py-2.5 text-right">{t("fundChitAdmin.enrollments.colCollectSavings")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-soft)]">
@@ -249,7 +251,7 @@ export function FundChitEnrollmentsCollectionsPanel({
                         {e.enrollmentCode}
                       </span>
                       <span className="block text-[11px] text-[var(--text-secondary)]">
-                        {memberNameMap.get(e.memberId) ?? e.memberId} • Join Cycle {e.joiningCycleNumber}
+                        {memberNameMap.get(e.memberId) ?? e.memberId} • {t("fundChitAdmin.enrollments.joinCycle", { cycle: e.joiningCycleNumber })}
                       </span>
                     </td>
                     <td className="px-4 py-2.5 font-semibold tabular-nums">
@@ -274,7 +276,7 @@ export function FundChitEnrollmentsCollectionsPanel({
                           setPayKey(generateIdempotencyKey("fcsav"));
                         }}
                       >
-                        <IndianRupee className="h-3.5 w-3.5" /> Record Savings
+                        <IndianRupee className="h-3.5 w-3.5" /> {t("fundChitAdmin.enrollments.recordSavings")}
                       </Button>
                     </td>
                   </tr>
@@ -288,20 +290,20 @@ export function FundChitEnrollmentsCollectionsPanel({
       {/* Savings Obligations with Payment Deadlines */}
       <Card>
         <CardHeader>
-          <CardTitle>Cycle Savings Obligations & Payment Windows ({obligations.length})</CardTitle>
+          <CardTitle>{t("fundChitAdmin.enrollments.obligationsTitle", { count: obligations.length })}</CardTitle>
         </CardHeader>
         <CardContent className="p-0 overflow-x-auto max-h-80 overflow-y-auto">
           {obligations.length === 0 ? (
-            <div className="p-5 text-xs text-[var(--text-secondary)]">No obligations generated yet.</div>
+            <div className="p-5 text-xs text-[var(--text-secondary)]">{t("fundChitAdmin.enrollments.noObligations")}</div>
           ) : (
             <table className="w-full text-left text-xs">
               <thead className="sticky top-0 bg-[var(--surface)] border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
                 <tr>
-                  <th className="px-4 py-2">Code / Cycle</th>
-                  <th className="px-4 py-2">Collection Date</th>
-                  <th className="px-4 py-2">Effective Deadline</th>
-                  <th className="px-4 py-2">Paid / Scheduled</th>
-                  <th className="px-4 py-2">Status</th>
+                  <th className="px-4 py-2">{t("fundChitAdmin.enrollments.colCodeCycle")}</th>
+                  <th className="px-4 py-2">{t("fundChitAdmin.enrollments.colCollectionDate")}</th>
+                  <th className="px-4 py-2">{t("fundChitAdmin.enrollments.colEffectiveDeadline")}</th>
+                  <th className="px-4 py-2">{t("fundChitAdmin.enrollments.colPaidScheduled")}</th>
+                  <th className="px-4 py-2">{t("common.status")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-soft)]">
@@ -332,18 +334,18 @@ export function FundChitEnrollmentsCollectionsPanel({
       {penalties.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Recurring Fixed Penalties ({penalties.length})</CardTitle>
+            <CardTitle>{t("fundChitAdmin.enrollments.penaltiesTitle", { count: penalties.length })}</CardTitle>
           </CardHeader>
           <CardContent className="p-0 overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
-                  <th className="px-4 py-2">Penalty / Source</th>
-                  <th className="px-4 py-2">Cycle</th>
-                  <th className="px-4 py-2">Assessed</th>
-                  <th className="px-4 py-2">Outstanding</th>
-                  <th className="px-4 py-2">Status</th>
-                  <th className="px-4 py-2 text-right">Action</th>
+                  <th className="px-4 py-2">{t("fundChitAdmin.enrollments.colPenaltySource")}</th>
+                  <th className="px-4 py-2">{t("fundChitAdmin.enrollments.colCycle")}</th>
+                  <th className="px-4 py-2">{t("fundChitAdmin.enrollments.colAssessed")}</th>
+                  <th className="px-4 py-2">{t("fundChitAdmin.enrollments.colOutstanding")}</th>
+                  <th className="px-4 py-2">{t("common.status")}</th>
+                  <th className="px-4 py-2 text-right">{t("fundChitAdmin.enrollments.colAction")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-soft)]">
@@ -352,7 +354,7 @@ export function FundChitEnrollmentsCollectionsPanel({
                     <td className="px-4 py-2 font-mono">
                       {p.penaltyCode} ({p.sourceType})
                     </td>
-                    <td className="px-4 py-2">Cycle {p.assessmentCycleNumber}</td>
+                    <td className="px-4 py-2">{t("fundChitAdmin.enrollments.cycleN", { cycle: p.assessmentCycleNumber })}</td>
                     <td className="px-4 py-2 tabular-nums">
                       {formatPaiseToINR(p.assessedPenaltyAmountPaise)}
                     </td>
@@ -373,7 +375,7 @@ export function FundChitEnrollmentsCollectionsPanel({
                             setWaiveKey(generateIdempotencyKey("waive"));
                           }}
                         >
-                          <Ban className="h-3.5 w-3.5" /> Waive
+                          <Ban className="h-3.5 w-3.5" /> {t("fundChitAdmin.enrollments.waive")}
                         </Button>
                       )}
                     </td>
@@ -386,7 +388,7 @@ export function FundChitEnrollmentsCollectionsPanel({
       )}
 
       {/* Enroll Member Modal */}
-      <Modal open={enrollOpen} onClose={() => setEnrollOpen(false)} title="Enroll Member in Fund Chit Term">
+      <Modal open={enrollOpen} onClose={() => setEnrollOpen(false)} title={t("fundChitAdmin.enrollments.enrollModalTitle")}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -396,10 +398,10 @@ export function FundChitEnrollmentsCollectionsPanel({
         >
           <div>
             <Label htmlFor="fc-em" required>
-              Member
+              {t("fundChitAdmin.enrollments.member")}
             </Label>
             <Select id="fc-em" required value={memberId} onChange={(e) => setMemberId(e.target.value)}>
-              <option value="">-- Choose active member --</option>
+              <option value="">{t("fundChitAdmin.enrollments.chooseMember")}</option>
               {(membersQuery.data?.data ?? []).map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name} ({m.memberCode})
@@ -410,7 +412,7 @@ export function FundChitEnrollmentsCollectionsPanel({
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="fc-amt" required>
-                Fixed Savings per Cycle (₹)
+                {t("fundChitAdmin.enrollments.fixedSavingsLabel")}
               </Label>
               <Input
                 id="fc-amt"
@@ -423,7 +425,7 @@ export function FundChitEnrollmentsCollectionsPanel({
             </div>
             <div>
               <Label htmlFor="fc-jc" required>
-                Joining Cycle Number
+                {t("fundChitAdmin.enrollments.joiningCycleLabel")}
               </Label>
               <Input
                 id="fc-jc"
@@ -437,10 +439,10 @@ export function FundChitEnrollmentsCollectionsPanel({
           </div>
           <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
             <Button variant="outline" onClick={() => setEnrollOpen(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={enrollMut.isPending}>
-              Enroll Member
+              {t("fundChitAdmin.enrollments.enrollMember")}
             </Button>
           </div>
         </form>
@@ -451,23 +453,23 @@ export function FundChitEnrollmentsCollectionsPanel({
         open={Boolean(payTarget)}
         onClose={() => setPayTarget(null)}
         onConfirm={() => payMut.mutate()}
-        title="Record Fund Chit Savings Deposit"
-        description="Supports partial and advance savings allocations according to confirmed cycle rules. Advance payments retain original installment cycle weights."
+        title={t("fundChitAdmin.enrollments.depositTitle")}
+        description={t("fundChitAdmin.enrollments.depositDescription")}
         details={
           payTarget
             ? [
-                { label: "Enrollment", value: payTarget.enrollmentCode },
-                { label: "Idempotency Key", value: payKey },
+                { label: t("fundChitAdmin.enrollments.enrollment"), value: payTarget.enrollmentCode },
+                { label: t("fundChitAdmin.common.idempotencyKey"), value: payKey },
               ]
             : undefined
         }
-        confirmLabel="Post Savings Payment"
+        confirmLabel={t("fundChitAdmin.enrollments.postSavings")}
         loading={payMut.isPending}
       >
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <Label htmlFor="fcp-amt" required>
-              Amount (₹)
+              {t("fundChitAdmin.enrollments.amountRupees")}
             </Label>
             <Input
               id="fcp-amt"
@@ -479,7 +481,7 @@ export function FundChitEnrollmentsCollectionsPanel({
           </div>
           <div>
             <Label htmlFor="fcp-date" required>
-              Payment Date
+              {t("fundChitAdmin.enrollments.paymentDate")}
             </Label>
             <Input
               id="fcp-date"
@@ -491,7 +493,7 @@ export function FundChitEnrollmentsCollectionsPanel({
           </div>
           <div>
             <Label htmlFor="fcp-method" required>
-              Method
+              {t("common.method")}
             </Label>
             <Select
               id="fcp-method"
@@ -499,26 +501,26 @@ export function FundChitEnrollmentsCollectionsPanel({
               onChange={(e) => setPayMethod(e.target.value as BackendPaymentMethod)}
             >
               <option value="UPI">UPI</option>
-              <option value="CASH">Cash</option>
-              <option value="BANK_TRANSFER">Bank Transfer</option>
+              <option value="CASH">{t("methods.CASH")}</option>
+              <option value="BANK_TRANSFER">{t("methods.BANK_TRANSFER")}</option>
             </Select>
           </div>
           <div>
             <Label htmlFor="fcp-alloc" required>
-              Allocation Method
+              {t("fundChitAdmin.enrollments.allocationMethod")}
             </Label>
             <Select
               id="fcp-alloc"
               value={allocMethod}
               onChange={(e) => setAllocMethod(e.target.value as AllocationMethod)}
             >
-              <option value="OLDEST_THEN_ADVANCE">Oldest Due Then Advance</option>
-              <option value="OLDEST_FIRST">Oldest Due Only</option>
+              <option value="OLDEST_THEN_ADVANCE">{t("fundChitAdmin.enrollments.allocOldestThenAdvance")}</option>
+              <option value="OLDEST_FIRST">{t("fundChitAdmin.enrollments.allocOldestOnly")}</option>
             </Select>
           </div>
         </div>
         <div>
-          <Label htmlFor="fcp-ref">Reference Number</Label>
+          <Label htmlFor="fcp-ref">{t("fundChitAdmin.enrollments.referenceNumber")}</Label>
           <Input id="fcp-ref" value={payRef} onChange={(e) => setPayRef(e.target.value)} />
         </div>
       </ConfirmDialog>
@@ -528,23 +530,23 @@ export function FundChitEnrollmentsCollectionsPanel({
         open={Boolean(waiveTarget)}
         onClose={() => setWaiveTarget(null)}
         onConfirm={() => waiveMut.mutate()}
-        title="Waive Penalty Assessment"
+        title={t("fundChitAdmin.enrollments.waiveTitle")}
         details={
           waiveTarget
             ? [
-                { label: "Penalty Code", value: waiveTarget.penaltyCode },
-                { label: "Outstanding", value: formatPaiseToINR(waiveTarget.outstandingPenaltyAmountPaise) },
+                { label: t("fundChitAdmin.enrollments.penaltyCode"), value: waiveTarget.penaltyCode },
+                { label: t("fundChitAdmin.enrollments.colOutstanding"), value: formatPaiseToINR(waiveTarget.outstandingPenaltyAmountPaise) },
                 { label: "Idempotency Key", value: waiveKey },
               ]
             : undefined
         }
         confirmVariant="danger"
-        confirmLabel="Waive Penalty"
+        confirmLabel={t("fundChitAdmin.enrollments.waivePenalty")}
         loading={waiveMut.isPending}
       >
         <div>
           <Label htmlFor="w-reason" required>
-            Mandatory Waiver Reason
+            {t("fundChitAdmin.enrollments.waiverReason")}
           </Label>
           <Input
             id="w-reason"

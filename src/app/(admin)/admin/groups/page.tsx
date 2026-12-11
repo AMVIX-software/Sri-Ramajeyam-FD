@@ -56,14 +56,14 @@ export default function AdminGroupsPage() {
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search group code or name..."
+              placeholder={t("adminOps.groups.searchPlaceholder")}
               className="w-full sm:w-60"
             />
             <div className="w-full sm:w-44">
               <Select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                aria-label="Filter by status"
+                aria-label={t("adminOps.groups.filterByStatus")}
               >
                 <option value="ALL">
                   {t("common.all")} {t("common.status")}
@@ -79,13 +79,13 @@ export default function AdminGroupsPage() {
           <div className="flex flex-wrap items-center gap-2">
             <Link href="/admin/savings">
               <Button variant="outline">
-                <PiggyBank className="h-4 w-4" /> Manage Fund Chit Groups
+                <PiggyBank className="h-4 w-4" /> {t("adminOps.groups.manageFundChit")}
               </Button>
             </Link>
             <Link href="/admin/groups/new">
               <Button>
                 <Plus className="h-4 w-4" />
-                <span>Create Regular Chit Group</span>
+                <span>{t("adminOps.groups.createRegular")}</span>
               </Button>
             </Link>
           </div>
@@ -93,7 +93,7 @@ export default function AdminGroupsPage() {
 
         <section className="space-y-3">
           <h2 className="text-sm font-semibold text-[var(--text-secondary)] uppercase tracking-wider">
-            Regular Chit Groups ({groups.length})
+            {t("adminOps.groups.regularHeading", { count: groups.length })}
           </h2>
 
           {groupsQuery.isError ? (
@@ -102,13 +102,13 @@ export default function AdminGroupsPage() {
             <LoadingState rows={4} />
           ) : groups.length === 0 ? (
             <EmptyState
-              title="No Regular Chit groups found"
-              description="Create a Regular Chit group to configure payout schedules and enroll members (unlimited enrollments supported)."
+              title={t("adminOps.groups.emptyTitle")}
+              description={t("adminOps.groups.emptyDescription")}
               icon={Layers}
               action={
                 <Link href="/admin/groups/new">
                   <Button>
-                    <Plus className="h-4 w-4" /> Create Regular Chit Group
+                    <Plus className="h-4 w-4" /> {t("adminOps.groups.createRegular")}
                   </Button>
                 </Link>
               }
@@ -139,29 +139,29 @@ export default function AdminGroupsPage() {
 
                     <div className="grid grid-cols-2 gap-3 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-canvas)] p-3 text-xs">
                       <div>
-                        <span className="text-[var(--text-secondary)] block">Duration</span>
+                        <span className="text-[var(--text-secondary)] block">{t("adminOps.groups.duration")}</span>
                         <span className="font-semibold tabular-nums">
-                          {g.durationMonths} months ({g.startMonth} → {g.endMonth})
+                          {t("adminOps.groups.durationValue", { months: g.durationMonths, start: g.startMonth, end: g.endMonth })}
                         </span>
                       </div>
                       <div>
                         <span className="text-[var(--text-secondary)] block">
-                          Participation (Unlimited)
+                          {t("adminOps.groups.participation")}
                         </span>
                         <span className="font-semibold tabular-nums flex items-center gap-1">
                           <Users className="h-3.5 w-3.5 text-[#166534]" />
-                          {g.distinctMemberCount} members • {g.totalEnrollments} chits
+                          {t("adminOps.groups.participationValue", { members: g.distinctMemberCount, chits: g.totalEnrollments })}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[var(--text-secondary)] block">Contribution</span>
+                        <span className="text-[var(--text-secondary)] block">{t("adminOps.groups.contribution")}</span>
                         <span className="font-semibold tabular-nums">
                           {formatPaiseToINR(g.baseContributionPaise ?? 0)} →{" "}
                           {formatPaiseToINR(g.postPayoutContributionPaise ?? 0)}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[var(--text-secondary)] block">Payout Range</span>
+                        <span className="text-[var(--text-secondary)] block">{t("adminOps.groups.payoutRange")}</span>
                         <span className="font-semibold tabular-nums">
                           {formatPaiseToINR(g.firstMonthPayoutPaise ?? g.initialPayoutPaise ?? 0)} →{" "}
                           {formatPaiseToINR(g.finalMonthPayoutPaise ?? g.initialPayoutPaise ?? 0)}
@@ -195,10 +195,10 @@ export default function AdminGroupsPage() {
           <section className="space-y-3 pt-2 border-t border-[var(--border-soft)]">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-[var(--text-secondary)] uppercase tracking-wider">
-                Permanent Fund Chit Groups ({fundGroups.length})
+                {t("adminOps.groups.fundHeading", { count: fundGroups.length })}
               </h2>
               <Link href="/admin/savings" className="text-xs font-medium text-[#166534] hover:underline">
-                Open Fund Chit Workspace →
+                {t("adminOps.groups.openFundWorkspace")}
               </Link>
             </div>
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -222,7 +222,7 @@ export default function AdminGroupsPage() {
                     )}
                     <Link href="/admin/savings" className="block pt-2">
                       <Button variant="outline" size="sm" className="w-full">
-                        Manage Terms & Cycles
+                        {t("adminOps.groups.manageTermsCycles")}
                       </Button>
                     </Link>
                   </CardContent>

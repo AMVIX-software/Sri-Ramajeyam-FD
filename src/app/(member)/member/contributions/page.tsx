@@ -38,10 +38,10 @@ export default function MemberContributionsPage() {
             onChange={(e) => setStatusFilter(e.target.value)}
             className="w-48"
           >
-            <option value="ALL">All Statuses</option>
-            <option value="UNPAID">UNPAID</option>
-            <option value="PARTIALLY_PAID">PARTIALLY PAID</option>
-            <option value="PAID">PAID</option>
+            <option value="ALL">{t("memberPages.contributions.allStatuses")}</option>
+            <option value="UNPAID">{t("status.UNPAID")}</option>
+            <option value="PARTIALLY_PAID">{t("status.PARTIALLY_PAID")}</option>
+            <option value="PAID">{t("status.PAID")}</option>
           </Select>
         </div>
 
@@ -51,8 +51,8 @@ export default function MemberContributionsPage() {
           <LoadingState rows={5} />
         ) : rows.length === 0 ? (
           <EmptyState
-            title="No contribution obligations"
-            description="Your Regular Chit installment schedule appears here."
+            title={t("memberPages.contributions.emptyTitle")}
+            description={t("memberPages.contributions.emptyDesc")}
             icon={CalendarCheck2}
           />
         ) : (
@@ -67,12 +67,14 @@ export default function MemberContributionsPage() {
                         <span className="font-mono text-xs text-[#166534] mr-2">
                           {o.obligationCode}
                         </span>
-                        Month {o.monthNumber} ({o.obligationMonth})
+                        {t("memberPages.contributions.monthLine", { month: o.monthNumber, label: o.obligationMonth })}
                       </p>
                       <p className="text-xs text-[var(--text-secondary)]">
-                        Due {formatDateDDMMYYYY(o.dueDate)}
+                        {t("memberPages.contributions.due", { date: formatDateDDMMYYYY(o.dueDate) })}
                         {o.additionalContributionPaise > 0 &&
-                          ` • Post-payout +${formatPaiseToINR(o.additionalContributionPaise)}`}
+                          t("memberPages.contributions.postPayout", {
+                            amount: formatPaiseToINR(o.additionalContributionPaise),
+                          })}
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
@@ -82,7 +84,7 @@ export default function MemberContributionsPage() {
                         </p>
                         {rem > 0 && (
                           <p className="text-[11px] text-[#DC2626]">
-                            Remaining: {formatPaiseToINR(rem)}
+                            {t("memberPages.contributions.remaining", { amount: formatPaiseToINR(rem) })}
                           </p>
                         )}
                       </div>

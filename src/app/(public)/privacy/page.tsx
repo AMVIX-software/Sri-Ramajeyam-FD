@@ -6,8 +6,7 @@ import { Card, CardContent } from "@/components/ui/primitives";
 import { useAppPreferences } from "@/i18n/I18nContext";
 
 export default function PrivacyPage() {
-  const { locale } = useAppPreferences();
-  const isTa = locale === "ta";
+  const { t } = useAppPreferences();
 
   return (
     <PublicShell>
@@ -15,31 +14,31 @@ export default function PrivacyPage() {
         <Card>
           <CardContent className="space-y-4 text-sm text-[var(--text-secondary)] leading-relaxed">
             <h1 className="text-2xl font-bold text-[var(--text-primary)]">
-              {isTa ? "தனியுரிமைக் கொள்கை (Privacy Policy)" : "Privacy Policy"}
+              {t("public.privacy")}
             </h1>
             <p className="text-xs text-[var(--text-secondary)]">
-              Last Updated: 08/12/2026 • Sri Ramajeyam Private Savings Group
+              {t("shared.public.privacy.lastUpdated")}
             </p>
             <p>
-              Sri Ramajeyam is a closed, invitation-only internal record-keeping portal for registered members of our private chit and savings groups in Tamil Nadu, India. We do not operate a public lending marketplace or sell financial products.
-            </p>
-            <h2 className="text-base font-semibold text-[var(--text-primary)] pt-2">
-              1. Information Collected
-            </h2>
-            <p>
-              Only operational member details required for group administration are recorded: full name, registered mobile number, optional email/address, group enrollment slots, manually recorded payment receipts, and payout confirmations. We do not collect Aadhaar, PAN, or government identity scans.
+              {t("shared.public.privacy.intro")}
             </p>
             <h2 className="text-base font-semibold text-[var(--text-primary)] pt-2">
-              2. Data Isolation & Security
+              {t("shared.public.privacy.h1")}
             </h2>
             <p>
-              Member accounts are strictly isolated so members can view only their own ledger entries and receipts. Passwords are stored using cryptographic hashing (`Argon2id`/`bcrypt`), and session tokens are protected with `HttpOnly` cookies.
+              {t("shared.public.privacy.p1")}
             </p>
             <h2 className="text-base font-semibold text-[var(--text-primary)] pt-2">
-              3. Third-Party Sharing
+              {t("shared.public.privacy.h2")}
             </h2>
             <p>
-              Member records are never sold or shared with third-party advertisers. Future optional WhatsApp notifications will remain disabled until explicitly approved and enabled by the group administrator.
+              {t("shared.public.privacy.p2")}
+            </p>
+            <h2 className="text-base font-semibold text-[var(--text-primary)] pt-2">
+              {t("shared.public.privacy.h3")}
+            </h2>
+            <p>
+              {t("shared.public.privacy.p3")}
             </p>
           </CardContent>
         </Card>

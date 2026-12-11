@@ -3,7 +3,6 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
 import {
   LayoutDashboard,
   Layers,
@@ -32,9 +31,8 @@ import {
 import { BrandLogo, DemoBanner, LanguageSwitcher, ThemeSwitcher } from "@/components/common/CommonUi";
 import { useAppPreferences } from "@/i18n/I18nContext";
 import { useAuth } from "@/providers/auth-provider";
-import { dashboardService } from "@/services/reports.service";
-import { queryKeys } from "@/hooks/queries/query-keys";
 import { cn } from "@/lib/utils";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 
 interface NavItem {
   href: string;
@@ -111,14 +109,6 @@ export function AdminShell({
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState("");
 
-  const actionItemsQuery = useQuery({
-    queryKey: queryKeys.dashboard.admin("action-items-badge"),
-    queryFn: () => dashboardService.getAdminActionItems({ limit: 1 }),
-    enabled: Boolean(user && user.role === "ADMIN"),
-    staleTime: 60_000,
-  });
-
-  const actionCount = actionItemsQuery.data?.summary?.totalActionCount ?? 0;
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -132,7 +122,7 @@ export function AdminShell({
     await logout();
   };
 
-  const displayName = user?.name ?? "Administrator";
+  const displayName = user?.name ?? t("shared.shell.administrator");
 
   const renderSidebarLinks = (isMobile = false) => (
     <div className="flex h-full flex-col">
@@ -144,7 +134,7 @@ export function AdminShell({
           <button
             type="button"
             onClick={() => setCollapsed((c) => !c)}
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-label={collapsed ? t("shared.shell.expandSidebar") : t("shared.shell.collapseSidebar")}
             className="hidden lg:inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--border-soft)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
@@ -154,7 +144,7 @@ export function AdminShell({
           <button
             type="button"
             onClick={() => setMobileOpen(false)}
-            aria-label="Close navigation menu"
+            aria-label={t("shared.shell.closeMenu")}
             className="lg:hidden rounded-lg p-1.5 text-[var(--text-secondary)]"
           >
             <X className="h-5 w-5" />
@@ -162,7 +152,7 @@ export function AdminShell({
         )}
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5" aria-label="Admin Navigation">
+      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5" aria-label={t("shared.shell.adminNav")}>
         {ADMIN_NAV_GROUPS.map((group) => (
           <div key={group.titleKey}>
             {(!collapsed || isMobile) && (
@@ -264,7 +254,7 @@ export function AdminShell({
                 <button
                   type="button"
                   onClick={() => setMobileOpen(true)}
-                  aria-label="Open navigation menu"
+                  aria-label={t("shared.shell.openMenu")}
                   className="lg:hidden inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-soft)] text-[var(--text-primary)]"
                 >
                   <Menu className="h-5 w-5" />
@@ -272,7 +262,7 @@ export function AdminShell({
                 <div className="min-w-0">
                   {breadcrumbs && breadcrumbs.length > 0 && (
                     <nav
-                      aria-label="Breadcrumb"
+                      aria-label={t("shared.shell.breadcrumb")}
                       className="hidden sm:flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]"
                     >
                       {breadcrumbs.map((b, idx) => (
@@ -307,18 +297,7 @@ export function AdminShell({
                   />
                 </form>
 
-                <Link
-                  href="/admin/notifications"
-                  aria-label="Action alerts"
-                  className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-soft)] bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                >
-                  <Bell className="h-4 w-4" />
-                  {actionCount > 0 && (
-                    <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#DC2626] px-1 text-[10px] font-bold text-white">
-                      {actionCount > 99 ? "99+" : actionCount}
-                    </span>
-                  )}
-                </Link>
+                <NotificationBell allHref="/admin/notifications" />
 
                 <LanguageSwitcher />
                 <ThemeSwitcher />

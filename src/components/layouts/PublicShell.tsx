@@ -33,7 +33,7 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto flex max-w-6xl flex-col sm:flex-row items-center justify-between gap-4 px-4 sm:px-6 text-xs text-[var(--text-secondary)]">
           <div>
             <p className="font-semibold text-[var(--text-primary)]">
-              Sri Ramajeyam • ஸ்ரீ ராமஜெயம் சிறுசேமிப்பு சீட்டு
+              {t("app.name")} • {t("app.tamilName")}
             </p>
             <p className="mt-1">{t("app.privateNotice")}</p>
           </div>
