@@ -129,6 +129,8 @@ export default function AdminRecordPaymentPage() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.collections.all });
       void queryClient.invalidateQueries({ queryKey: queryKeys.obligations.all });
       void queryClient.invalidateQueries({ queryKey: queryKeys.receipts.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.members.all });
       void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
       void queryClient.invalidateQueries({ queryKey: queryKeys.reports.all });
       router.push("/admin/payments");
@@ -245,6 +247,14 @@ export default function AdminRecordPaymentPage() {
                       <div>
                         <p className="font-semibold">
                           {obl.obligationCode} • M{obl.monthNumber} ({obl.obligationMonth})
+                          {obl.enrollment && (
+                            <span className="ml-2 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-[#166534] dark:text-emerald-300 px-2 py-0.5 text-[10px] font-semibold">
+                              {t("adminOps.recordPayment.chitTag", {
+                                number: obl.enrollment.enrollmentNumber,
+                                code: obl.enrollment.enrollmentCode,
+                              })}
+                            </span>
+                          )}
                         </p>
                         <p className="text-[var(--text-secondary)]">
                           {t("adminOps.recordPayment.dueOn", { date: formatDateDDMMYYYY(obl.dueDate) })} • {t("financial.outstandingAmount")}:{" "}

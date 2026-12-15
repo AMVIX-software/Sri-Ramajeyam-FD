@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { CheckCircle2, Download, Edit3, Lock, Plus, Users, XCircle } from "lucide-react";
+import { CheckCircle2, Download, Edit3, Eye, Lock, Plus, Users, XCircle } from "lucide-react";
 import { AdminShell } from "@/components/layouts/AdminShell";
 import { ConfirmDialog, ErrorState, LoadingState } from "@/components/common/CommonUi";
 import { StatusBadge } from "@/components/common/StatusBadge";
@@ -22,13 +22,13 @@ import {
 } from "@/components/ui/primitives";
 import { enrollmentsService, groupsService } from "@/services/groups.service";
 import { membersService } from "@/services/members.service";
-import { obligationsService } from "@/services/collections.service";
+import { collectionsService, obligationsService, paymentsService } from "@/services/collections.service";
 import { reportsService } from "@/services/reports.service";
 import { getErrorMessage } from "@/services/api-client";
 import { queryKeys } from "@/hooks/queries/query-keys";
 import { useAppPreferences } from "@/i18n/I18nContext";
 import { formatDateDDMMYYYY, formatPaiseToINR, rupeesToPaise, triggerBlobDownload } from "@/lib/format";
-import type { LateEnrollmentCalculationResult } from "@/types/backend";
+import type { GroupEnrollmentRow, LateEnrollmentCalculationResult } from "@/types/backend";
 
 export default function AdminGroupDetailsPage() {
   const { t } = useAppPreferences();
@@ -51,6 +51,7 @@ export default function AdminGroupDetailsPage() {
   const [selectedMemberId, setSelectedMemberId] = useState("");
   const [joiningMonthNumber, setJoiningMonthNumber] = useState("1");
   const [latePreview, setLatePreview] = useState<LateEnrollmentCalculationResult | null>(null);
+  const [inspectEnrollment, setInspectEnrollment] = useState<GroupEnrollmentRow | null>(null);
 
   const groupQuery = useQuery({
     queryKey: queryKeys.groups.detail(groupId),
@@ -78,12 +79,31 @@ export default function AdminGroupDetailsPage() {
     enabled: enrollOpen,
   });
 
+  const groupCollectionsQuery = useQuery({
+    queryKey: queryKeys.collections.list({ groupId, limit: 100 }),
+    queryFn: () => collectionsService.listByGroup(groupId, { limit: 100 }),
+  });
+
+  const groupPaymentsQuery = useQuery({
+    queryKey: queryKeys.payments.list({ groupId, limit: 50 }),
+    queryFn: () => paymentsService.list({ groupId, limit: 50 }),
+  });
+
+  const inspectObligationsQuery = useQuery({
+    queryKey: queryKeys.obligations.byEnrollment(inspectEnrollment?.enrollmentId ?? "", { limit: 100 }),
+    queryFn: () =>
+      obligationsService.listByEnrollment(inspectEnrollment!.enrollmentId, { limit: 100 }),
+    enabled: Boolean(inspectEnrollment),
+  });
+
   const invalidateAllGroup = () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.groups.detail(groupId) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.groups.enrollments(groupId) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.groups.fundBalance(groupId) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.groups.fundReservations(groupId, "ACTIVE") });
     void queryClient.invalidateQueries({ queryKey: queryKeys.groups.all });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.members.all });
   };
 
   const activateMutation = useMutation({
@@ -205,6 +225,29 @@ export default function AdminGroupDetailsPage() {
   const fb = fundBalanceQuery.data;
   const enrollments = enrollmentsQuery.data ?? [];
   const reservations = reservationsQuery.data ?? [];
+  const groupObligations = groupCollectionsQuery.data?.data ?? [];
+  const groupPayments = groupPaymentsQuery.data?.data ?? [];
+
+  const memberChitCounts = new Map<string, number>();
+  for (const enr of enrollments) {
+    memberChitCounts.set(enr.member.id, (memberChitCounts.get(enr.member.id) ?? 0) + 1);
+  }
+
+  const enrollmentOblTotals = new Map<
+    string,
+    { duePaise: number; paidPaise: number; outstandingPaise: number }
+  >();
+  for (const obl of groupObligations) {
+    const cur = enrollmentOblTotals.get(obl.enrollmentId) ?? {
+      duePaise: 0,
+      paidPaise: 0,
+      outstandingPaise: 0,
+    };
+    cur.duePaise += obl.totalDuePaise;
+    cur.paidPaise += obl.paidAmountPaise;
+    cur.outstandingPaise += obl.outstandingAmountPaise;
+    enrollmentOblTotals.set(obl.enrollmentId, cur);
+  }
 
   const openEditModal = () => {
     setEditName(group.name);
@@ -349,52 +392,116 @@ export default function AdminGroupDetailsPage() {
                     <th className="px-4 py-3">{t("common.member")}</th>
                     <th className="px-4 py-3">{t("adminOps.groupDetail.joiningMonth")}</th>
                     <th className="px-4 py-3">{t("adminOps.groupDetail.payoutStatus")}</th>
+                    <th className="px-4 py-3">{t("adminOps.collections.totalOutstanding")}</th>
                     <th className="px-4 py-3">{t("common.status")}</th>
                     <th className="px-5 py-3 text-right">{t("adminOps.groupDetail.action")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-soft)]">
-                  {enrollments.map((enr) => (
-                    <tr key={enr.enrollmentId}>
-                      <td className="px-5 py-3 font-mono text-xs font-semibold">
-                        {enr.enrollmentCode} {t("adminOps.groupDetail.slot", { number: enr.enrollmentNumber })}
-                      </td>
-                      <td className="px-4 py-3">
-                        <Link
-                          href={`/admin/members/${enr.member.id}`}
-                          className="font-semibold text-[#166534] hover:underline"
-                        >
-                          {enr.member.name}
-                        </Link>
-                        <span className="block text-[11px] text-[var(--text-secondary)]">
-                          {enr.member.memberCode} • {enr.member.phoneNumber}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 tabular-nums">{t("adminOps.groupDetail.monthN", { number: enr.joiningMonthNumber })}</td>
-                      <td className="px-4 py-3 text-xs">
-                        {enr.confirmedPayoutMonth
-                          ? t("adminOps.groupDetail.disbursedMonth", { number: enr.confirmedPayoutMonth })
-                          : t("adminOps.groupDetail.notReceived")}
-                      </td>
-                      <td className="px-4 py-3">
-                        <StatusBadge status={enr.status} />
-                      </td>
-                      <td className="px-5 py-3 text-right whitespace-nowrap">
-                        {enr.status === "ACTIVE" && !enr.confirmedPayoutMonth && (
+                  {enrollments.map((enr) => {
+                    const memberCount = memberChitCounts.get(enr.member.id) ?? 1;
+                    const totals = enrollmentOblTotals.get(enr.enrollmentId);
+                    return (
+                      <tr key={enr.enrollmentId}>
+                        <td className="px-5 py-3 font-mono text-xs font-semibold">
+                          {enr.enrollmentCode} {t("adminOps.groupDetail.slot", { number: enr.enrollmentNumber })}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Link
+                              href={`/admin/members/${enr.member.id}`}
+                              className="font-semibold text-[#166534] hover:underline"
+                            >
+                              {enr.member.name}
+                            </Link>
+                            {memberCount > 1 && (
+                              <span className="rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-[#166534] dark:text-emerald-300 px-2 py-0.5 text-[10px] font-semibold">
+                                {t("adminOps.groupDetail.multiChitMemberBadge", { count: memberCount })}
+                              </span>
+                            )}
+                          </div>
+                          <span className="block text-[11px] text-[var(--text-secondary)]">
+                            {enr.member.memberCode} • {enr.member.phoneNumber}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 tabular-nums">{t("adminOps.groupDetail.monthN", { number: enr.joiningMonthNumber })}</td>
+                        <td className="px-4 py-3 text-xs">
+                          {enr.confirmedPayoutMonth
+                            ? t("adminOps.groupDetail.disbursedMonth", { number: enr.confirmedPayoutMonth })
+                            : t("adminOps.groupDetail.notReceived")}
+                        </td>
+                        <td className="px-4 py-3 text-xs tabular-nums">
+                          {totals
+                            ? t("adminOps.groupDetail.duePaidOutstanding", {
+                                due: formatPaiseToINR(totals.duePaise),
+                                paid: formatPaiseToINR(totals.paidPaise),
+                                outstanding: formatPaiseToINR(totals.outstandingPaise),
+                              })
+                            : "—"}
+                        </td>
+                        <td className="px-4 py-3">
+                          <StatusBadge status={enr.status} />
+                        </td>
+                        <td className="px-5 py-3 text-right whitespace-nowrap space-x-1.5">
                           <Button
                             size="sm"
                             variant="outline"
-                            disabled={cancelEnrollmentMutation.isPending}
-                            onClick={() => cancelEnrollmentMutation.mutate(enr.enrollmentId)}
+                            onClick={() => setInspectEnrollment(enr)}
                           >
-                            <XCircle className="h-3.5 w-3.5" /> {t("common.cancel")}
+                            <Eye className="h-3.5 w-3.5" /> {t("adminOps.groupDetail.viewObligations")}
                           </Button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                          {group.status === "DRAFT" &&
+                            enr.status === "ACTIVE" &&
+                            !enr.confirmedPayoutMonth && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={cancelEnrollmentMutation.isPending}
+                                onClick={() => cancelEnrollmentMutation.mutate(enr.enrollmentId)}
+                              >
+                                <XCircle className="h-3.5 w-3.5" /> {t("common.cancel")}
+                              </Button>
+                            )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Group Payment History */}
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              {t("adminOps.groupDetail.recentPaymentsForGroup", { count: groupPayments.length })}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-xs">
+            {groupPayments.length === 0 ? (
+              <p className="text-[var(--text-secondary)]">
+                {t("adminOps.groupDetail.noPaymentsForGroup")}
+              </p>
+            ) : (
+              groupPayments.slice(0, 15).map((p) => (
+                <div
+                  key={p.id}
+                  className="rounded-xl border border-[var(--border-soft)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
+                >
+                  <div>
+                    <span className="font-mono font-semibold text-[#166534]">{p.paymentCode}</span>
+                    <span className="text-[var(--text-secondary)] ml-2">
+                      {formatDateDDMMYYYY(p.paymentDate)} • {p.paymentMethod}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold tabular-nums">{formatPaiseToINR(p.receivedAmountPaise)}</span>
+                    <StatusBadge status={p.status} />
+                  </div>
+                </div>
+              ))
             )}
           </CardContent>
         </Card>
@@ -438,6 +545,68 @@ export default function AdminGroupDetailsPage() {
           </Card>
         )}
       </div>
+
+      {/* Enrollment Obligations & Payments Modal */}
+      <Modal
+        open={Boolean(inspectEnrollment)}
+        onClose={() => setInspectEnrollment(null)}
+        title={t("adminOps.groupDetail.enrollmentFinanceTitle", {
+          code: inspectEnrollment?.enrollmentCode ?? "",
+        })}
+      >
+        {inspectEnrollment && (
+          <div className="space-y-4 text-xs">
+            <div className="rounded-xl border border-[var(--border-soft)] bg-[var(--bg-canvas)] p-3 space-y-1">
+              <p className="font-semibold">
+                {inspectEnrollment.member.name} ({inspectEnrollment.member.memberCode}) •{" "}
+                {inspectEnrollment.enrollmentCode} {t("adminOps.groupDetail.slot", { number: inspectEnrollment.enrollmentNumber })}
+              </p>
+              <p className="text-[var(--text-secondary)]">
+                {t("adminOps.groupDetail.payoutStatus")}:{" "}
+                <strong>
+                  {inspectEnrollment.confirmedPayoutMonth
+                    ? t("adminOps.groupDetail.disbursedMonth", { number: inspectEnrollment.confirmedPayoutMonth })
+                    : t("adminOps.groupDetail.notReceived")}
+                </strong>
+              </p>
+            </div>
+
+            {inspectObligationsQuery.isLoading ? (
+              <LoadingState rows={3} />
+            ) : inspectObligationsQuery.isError ? (
+              <ErrorState error={inspectObligationsQuery.error} />
+            ) : (inspectObligationsQuery.data?.data ?? []).length === 0 ? (
+              <p className="text-[var(--text-secondary)]">
+                {t("adminOps.recordPayment.noObligations")}
+              </p>
+            ) : (
+              <div className="max-h-72 overflow-y-auto divide-y divide-[var(--border-soft)] rounded-xl border border-[var(--border-soft)]">
+                {(inspectObligationsQuery.data?.data ?? []).map((o) => (
+                  <div key={o.id} className="px-3 py-2 flex items-center justify-between gap-2">
+                    <div>
+                      <span className="font-semibold">
+                        {o.obligationCode} • M{o.monthNumber} ({o.obligationMonth})
+                      </span>
+                      <span className="block text-[11px] text-[var(--text-secondary)]">
+                        {formatDateDDMMYYYY(o.dueDate)}
+                        {o.additionalContributionPaise > 0
+                          ? ` • +${formatPaiseToINR(o.additionalContributionPaise)}`
+                          : ""}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="tabular-nums font-semibold">
+                        {formatPaiseToINR(o.paidAmountPaise)} / {formatPaiseToINR(o.totalDuePaise)}
+                      </span>
+                      <StatusBadge status={o.isOverdue ? "OVERDUE" : o.paymentStatus} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
 
       {/* Activate Confirmation */}
       <ConfirmDialog

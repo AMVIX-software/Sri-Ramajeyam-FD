@@ -1613,20 +1613,55 @@ export interface MemberDashboardSummary {
   asOfDate: string;
 }
 
+export interface MemberActivePayoutRequestSummary {
+  requestId: string;
+  requestCode: string;
+  status: PayoutRequestStatus;
+  requestedGroupMonth: number;
+  quotedPayoutAmountPaise: number;
+  currentApplicablePayoutPaise: number;
+}
+
+export interface MemberMaturitySettlementSummary {
+  settlementCode: string;
+  grossEntitlementPaise: number;
+  reviewStatus: MaturityReviewStatus;
+  disbursementStatus: MaturityDisbursementStatus;
+  receiptId: string | null;
+}
+
 export interface MemberEnrollmentSummaryRow {
   enrollmentId: string;
   enrollmentCode: string;
+  enrollmentNumber?: number;
+  joiningMonthNumber?: number;
   groupId: string;
-  groupCode: string;
+  groupCode: string | null;
   groupName: string;
+  groupStatus?: string;
   groupType: string;
-  termInfo: { termId: string; termCode: string; collectionSchedule: string; status: string } | null;
-  startDate: string;
+  termInfo: {
+    termId: string;
+    termCode: string;
+    termNumber?: number;
+    collectionSchedule: string;
+    status: string;
+  } | null;
+  startMonth?: string | null;
+  endMonth?: string | null;
+  startDate: string | null;
   expectedMaturityDate: string | null;
   totalDuration: number;
   completedCyclesOrMonths: number;
   remainingCyclesOrMonths: number;
   fixedContributionOrSavingsPaise: number;
+  monthlyInterestPaise?: number;
+  currentMonthNumber?: number | null;
+  currentMonthContributionPaise?: number;
+  currentMonthDuePaise?: number;
+  currentMonthPaidPaise?: number;
+  currentMonthOutstandingPaise?: number;
+  previousMonthsOutstandingPaise?: number;
   scheduledAmountDueToDatePaise: number;
   actualAmountPaidToDatePaise: number;
   outstandingAmountDuePaise: number;
@@ -1634,9 +1669,66 @@ export interface MemberEnrollmentSummaryRow {
   nextCollectionDate: string | null;
   nextDueAmountPaise: number;
   applicablePenaltyPaise: number;
+  payoutStatus?: BackendEnrollmentPayoutStatus | string;
+  confirmedPayoutMonth?: number | null;
+  confirmedPayoutDate?: string | null;
+  confirmedPayoutAmountPaise?: number | null;
+  payoutId?: string | null;
+  payoutCode?: string | null;
+  payoutReceiptId?: string | null;
+  currentApplicablePayoutPaise?: number | null;
+  canRequestPayout?: boolean;
+  activePayoutRequest?: MemberActivePayoutRequestSummary | null;
   payoutOrFundStatus: string;
   maturityStatus: string;
+  maturitySettlement?: MemberMaturitySettlementSummary | null;
   enrollmentStatus: string;
+}
+
+export interface MemberGroupAggregation {
+  groupId: string;
+  groupCode: string | null;
+  groupName: string;
+  groupType: BackendGroupType | string;
+  groupStatus: string;
+  termInfo: {
+    termId: string;
+    termCode: string;
+    termNumber?: number;
+    collectionSchedule: string;
+    status: string;
+  } | null;
+  startDate: string | null;
+  expectedMaturityDate: string | null;
+  durationMonths: number;
+  completedCyclesOrMonths: number;
+  totalEnrollments: number;
+  activeEnrollments: number;
+  monthlyBaseContributionPaise: number;
+  currentMonthContributionPaise: number;
+  currentMonthDuePaise: number;
+  currentMonthPaidPaise: number;
+  currentMonthOutstandingPaise: number;
+  previousMonthsOutstandingPaise: number;
+  scheduledAmountDueToDatePaise: number;
+  actualAmountPaidToDatePaise: number;
+  totalOutstandingPaise: number;
+  advancePaymentsPaise: number;
+  applicablePenaltyPaise: number;
+  payoutSummary: {
+    receivedCount: number;
+    notReceivedCount: number;
+    activeRequestCount: number;
+  };
+  enrollments: MemberEnrollmentSummaryRow[];
+}
+
+export interface MemberEnrollmentsDashboardSummary {
+  totalEnrollments: number;
+  distinctGroupCount?: number;
+  regularChitCount: number;
+  fundChitCount: number;
+  groups?: MemberGroupAggregation[];
 }
 
 export interface MemberUpcomingPaymentRow {

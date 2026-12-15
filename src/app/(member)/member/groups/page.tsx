@@ -11,7 +11,8 @@ import { Button, Card, CardContent } from "@/components/ui/primitives";
 import { dashboardService } from "@/services/reports.service";
 import { queryKeys } from "@/hooks/queries/query-keys";
 import { useAppPreferences } from "@/i18n/I18nContext";
-import { formatDateDDMMYYYY, formatPaiseToINR } from "@/lib/format";
+import { formatPaiseToINR } from "@/lib/format";
+import { resolveMemberGroups } from "@/lib/member-groups";
 
 export default function MemberGroupsPage() {
   const { t } = useAppPreferences();
@@ -21,7 +22,7 @@ export default function MemberGroupsPage() {
     queryFn: () => dashboardService.getMemberEnrollments(),
   });
 
-  const rows = enrollmentsQuery.data?.data ?? [];
+  const groups = resolveMemberGroups(enrollmentsQuery.data);
 
   return (
     <MemberShell title={t("nav.myGroups")}>
@@ -33,7 +34,7 @@ export default function MemberGroupsPage() {
           />
         ) : enrollmentsQuery.isLoading ? (
           <LoadingState rows={4} />
-        ) : rows.length === 0 ? (
+        ) : groups.length === 0 ? (
           <EmptyState
             title={t("memberPages.groups.emptyTitle")}
             description={t("memberPages.groups.emptyDesc")}
@@ -41,87 +42,163 @@ export default function MemberGroupsPage() {
           />
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
-            {rows.map((enr) => (
-              <Card key={enr.enrollmentId}>
-                <CardContent className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <span className="text-xs font-mono text-[var(--text-secondary)]">
-                        {enr.groupCode} • {enr.enrollmentCode}
-                      </span>
-                      <h2 className="text-base font-bold mt-0.5">{enr.groupName}</h2>
-                    </div>
-                    <div className="flex flex-col items-end gap-1">
-                      <StatusBadge status={enr.groupType} />
-                      <StatusBadge status={enr.enrollmentStatus} />
-                    </div>
-                  </div>
+            {groups.map((grp) => {
+              const isFundChit = grp.groupType === "FUND_CHIT";
+              const showAdjustedRate =
+                !isFundChit &&
+                grp.currentMonthContributionPaise !== grp.monthlyBaseContributionPaise;
 
-                  {enr.termInfo && (
-                    <div className="text-xs text-[var(--text-secondary)]">
-                      {t("memberPages.groups.term")} <strong>{enr.termInfo.termCode}</strong> •{" "}
-                      <StatusBadge status={enr.termInfo.collectionSchedule} />
+              return (
+                <Card key={`${grp.groupType}:${grp.groupId}`} data-testid={`member-group-card-${grp.groupId}`}>
+                  <CardContent className="space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="text-xs font-mono text-[var(--text-secondary)]">
+                          {grp.groupCode ?? grp.groupId}
+                        </span>
+                        <h2 className="text-base font-bold mt-0.5">{grp.groupName}</h2>
+                        <p className="text-xs font-semibold text-[#166534] dark:text-emerald-400 mt-0.5">
+                          {t("memberPages.groups.myChitsCount", { count: grp.totalEnrollments })}
+                          {grp.activeEnrollments !== grp.totalEnrollments
+                            ? ` • ${t("memberPages.groups.activeCount", { active: grp.activeEnrollments })}`
+                            : ""}
+                        </p>
+                      </div>
+                      <div className="flex flex-col items-end gap-1">
+                        <StatusBadge status={grp.groupType} />
+                        <StatusBadge status={grp.groupStatus} />
+                      </div>
                     </div>
-                  )}
 
-                  <div className="grid grid-cols-2 gap-3 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-canvas)] p-3 text-xs">
-                    <div>
-                      <span className="text-[var(--text-secondary)] block">{t("memberPages.groups.progress")}</span>
-                      <strong className="tabular-nums">
-                        {enr.completedCyclesOrMonths} / {enr.totalDuration}
-                      </strong>
-                    </div>
-                    <div>
-                      <span className="text-[var(--text-secondary)] block">{t("memberPages.groups.installmentRate")}</span>
-                      <strong className="tabular-nums">
-                        {formatPaiseToINR(enr.fixedContributionOrSavingsPaise)}
-                      </strong>
-                    </div>
-                    <div>
-                      <span className="text-[var(--text-secondary)] block">{t("memberPages.groups.paidDueToDate")}</span>
-                      <strong className="tabular-nums text-[#166534]">
-                        {formatPaiseToINR(enr.actualAmountPaidToDatePaise)}
-                      </strong>{" "}
-                      / {formatPaiseToINR(enr.scheduledAmountDueToDatePaise)}
-                    </div>
-                    <div>
-                      <span className="text-[var(--text-secondary)] block">{t("memberPages.groups.outstanding")}</span>
-                      <strong className="tabular-nums text-[#D97706]">
-                        {formatPaiseToINR(enr.outstandingAmountDuePaise)}
-                      </strong>
-                    </div>
-                  </div>
+                    {grp.termInfo && (
+                      <div className="text-xs text-[var(--text-secondary)]">
+                        {t("memberPages.groups.term")} <strong>{grp.termInfo.termCode}</strong> •{" "}
+                        <StatusBadge status={grp.termInfo.collectionSchedule} />
+                      </div>
+                    )}
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
-                    <span>
-                      {t("memberPages.groups.nextDue", {
-                        value: enr.nextCollectionDate
-                          ? `${formatDateDDMMYYYY(enr.nextCollectionDate)} (${formatPaiseToINR(enr.nextDueAmountPaise)})`
-                          : t("memberPages.groups.none"),
-                      })}
-                    </span>
-                    <StatusBadge status={enr.payoutOrFundStatus} />
-                  </div>
+                    <div className="grid grid-cols-2 gap-3 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-canvas)] p-3 text-xs">
+                      <div>
+                        <span className="text-[var(--text-secondary)] block">
+                          {t("memberPages.groups.monthlyBaseContribution")}
+                        </span>
+                        <strong className="tabular-nums">
+                          {formatPaiseToINR(grp.monthlyBaseContributionPaise)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-[var(--text-secondary)] block">
+                          {t("memberPages.groups.progress")}
+                        </span>
+                        <strong className="tabular-nums">
+                          {grp.completedCyclesOrMonths} / {grp.durationMonths}
+                        </strong>
+                      </div>
+                      {showAdjustedRate && (
+                        <div className="col-span-2 rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 px-2.5 py-1.5 flex items-center justify-between">
+                          <span className="text-amber-900 dark:text-amber-200">
+                            {t("memberPages.groups.currentMonthRate")}
+                          </span>
+                          <strong className="tabular-nums text-amber-950 dark:text-amber-100">
+                            {formatPaiseToINR(grp.currentMonthContributionPaise)}
+                          </strong>
+                        </div>
+                      )}
+                      <div>
+                        <span className="text-[var(--text-secondary)] block">
+                          {t("memberPages.groups.currentMonthDue")}
+                        </span>
+                        <strong className="tabular-nums">
+                          {formatPaiseToINR(grp.currentMonthDuePaise)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-[var(--text-secondary)] block">
+                          {t("memberPages.groups.paidThisMonth")}
+                        </span>
+                        <strong className="tabular-nums text-[#166534]">
+                          {formatPaiseToINR(grp.currentMonthPaidPaise)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-[var(--text-secondary)] block">
+                          {t("memberPages.groups.outstandingThisMonth")}
+                        </span>
+                        <strong className="tabular-nums text-[#D97706]">
+                          {formatPaiseToINR(grp.currentMonthOutstandingPaise)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-[var(--text-secondary)] block">
+                          {t("memberPages.groups.previousMonthsOverdue")}
+                        </span>
+                        <strong className="tabular-nums text-[#DC2626]">
+                          {formatPaiseToINR(grp.previousMonthsOutstandingPaise)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-[var(--text-secondary)] block">
+                          {t("memberPages.groups.paidDueToDate")}
+                        </span>
+                        <strong className="tabular-nums text-[#166534]">
+                          {formatPaiseToINR(grp.actualAmountPaidToDatePaise)}
+                        </strong>{" "}
+                        / {formatPaiseToINR(grp.scheduledAmountDueToDatePaise)}
+                      </div>
+                      <div>
+                        <span className="text-[var(--text-secondary)] block">
+                          {t("memberPages.groups.totalOutstanding")}
+                        </span>
+                        <strong className="tabular-nums text-[#D97706]">
+                          {formatPaiseToINR(grp.totalOutstandingPaise)}
+                        </strong>
+                      </div>
+                    </div>
 
-                  <div className="pt-1 flex gap-2">
-                    {/* Fund Chit groups live in a separate collection (/fund-chit/groups); the
-                        /member/groups/[id] page reads Regular Chit /groups/:id + /obligations/me only. */}
-                    <Link
-                      href={
-                        enr.groupType === "FUND_CHIT"
-                          ? "/member/savings"
-                          : `/member/groups/${enr.groupId}?enrollmentId=${enr.enrollmentId}`
-                      }
-                      className="flex-1"
-                    >
-                      <Button variant="outline" className="w-full" size="sm">
-                        {t("memberPages.groups.viewSchedule")}
-                      </Button>
-                    </Link>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+                    {!isFundChit && (
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        {grp.payoutSummary.receivedCount > 0 && (
+                          <span className="rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-[#166534] dark:text-emerald-300 px-2.5 py-0.5 font-medium">
+                            {t("memberPages.groups.payoutReceivedCount", {
+                              count: grp.payoutSummary.receivedCount,
+                            })}
+                          </span>
+                        )}
+                        {grp.payoutSummary.notReceivedCount > 0 && (
+                          <span className="rounded-full bg-slate-100 dark:bg-slate-800 text-[var(--text-secondary)] px-2.5 py-0.5 font-medium">
+                            {t("memberPages.groups.payoutNotReceivedCount", {
+                              count: grp.payoutSummary.notReceivedCount,
+                            })}
+                          </span>
+                        )}
+                        {grp.payoutSummary.activeRequestCount > 0 && (
+                          <span className="rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 px-2.5 py-0.5 font-medium">
+                            {t("memberPages.groups.activeRequestCount", {
+                              count: grp.payoutSummary.activeRequestCount,
+                            })}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="pt-1 flex gap-2">
+                      {/* Fund Chit groups live in a separate collection (/fund-chit/groups);
+                          Fund Chit cards always route to /member/savings (Phase 10B D-1). */}
+                      <Link
+                        href={isFundChit ? "/member/savings" : `/member/groups/${grp.groupId}`}
+                        className="flex-1"
+                      >
+                        <Button variant="outline" className="w-full" size="sm">
+                          {isFundChit
+                            ? t("memberPages.groups.viewSavingsDetails")
+                            : t("memberPages.groups.viewGroupDetails")}
+                        </Button>
+                      </Link>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
           </div>
         )}
       </div>

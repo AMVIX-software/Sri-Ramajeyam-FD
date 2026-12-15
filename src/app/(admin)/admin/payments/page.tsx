@@ -76,6 +76,8 @@ export default function AdminPaymentsPage() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.collections.all });
       void queryClient.invalidateQueries({ queryKey: queryKeys.obligations.all });
       void queryClient.invalidateQueries({ queryKey: queryKeys.receipts.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.members.all });
       void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
       void queryClient.invalidateQueries({ queryKey: queryKeys.reports.all });
     },

@@ -10,6 +10,7 @@ import type {
   DateRangePreset,
   IncomeExpenseTrendPoint,
   MemberDashboardSummary,
+  MemberEnrollmentsDashboardSummary,
   MemberEnrollmentSummaryRow,
   MemberRecentTransactionRow,
   MemberUpcomingPaymentRow,
@@ -139,7 +140,7 @@ export const dashboardService = {
   async getMemberEnrollments() {
     return unwrapApiData(
       apiClient.get<
-        ApiSuccessResponse<ReportEnvelope<Record<string, unknown>, MemberEnrollmentSummaryRow>>
+        ApiSuccessResponse<ReportEnvelope<MemberEnrollmentsDashboardSummary, MemberEnrollmentSummaryRow>>
       >("/dashboard/member/enrollments"),
     );
   },

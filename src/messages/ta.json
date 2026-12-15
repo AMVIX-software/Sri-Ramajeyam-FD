@@ -654,7 +654,21 @@
       "outstanding": "நிலுவைத் தொகை",
       "nextDue": "அடுத்த செலுத்த வேண்டிய தேதி: {value}",
       "none": "இல்லை",
-      "viewSchedule": "அட்டவணை & அறிக்கையைக் காண்க"
+      "viewSchedule": "அட்டவணை & அறிக்கையைக் காண்க",
+      "myChitsCount": "எனது சீட்டுகள்: {count} பதிவு(கள்)",
+      "activeCount": "{active} செயல்பாட்டில்",
+      "monthlyBaseContribution": "மாதாந்திர அடிப்படை பங்களிப்பு",
+      "currentMonthRate": "தற்போதைய மாதத் தவணை (சீட்டு பெற்ற பின் உட்பட)",
+      "currentMonthDue": "இந்த மாதம் செலுத்த வேண்டியது",
+      "paidThisMonth": "இந்த மாதம் செலுத்தியது",
+      "outstandingThisMonth": "இந்த மாத நிலுவை",
+      "previousMonthsOverdue": "முந்தைய மாத நிலுவை",
+      "totalOutstanding": "மொத்த நிலுவைத் தொகை",
+      "payoutReceivedCount": "{count} பெறப்பட்டது",
+      "payoutNotReceivedCount": "{count} பெறப்படவில்லை",
+      "activeRequestCount": "{count} செயலில் உள்ள கோரிக்கை(கள்)",
+      "viewGroupDetails": "குழு விவரங்களைக் காண்க",
+      "viewSavingsDetails": "நிதிச் சீட்டு விவரங்களைக் காண்க"
     },
     "groupDetail": {
       "title": "குழு விவரங்கள்",
@@ -667,7 +681,36 @@
       "noObligations": "பங்களிப்புக் கடமைகள் எதுவும் இல்லை. நிதிச் சீட்டு அட்டவணைகள் & சேமிப்புக்கு {link} பகுதியைப் பார்க்கவும்.",
       "monthLine": "மாதம் {month} ({label})",
       "dueLine": "செலுத்த வேண்டிய தேதி: {date}",
-      "includesPostPayout": " • சீட்டுத் தொகை பெற்ற பின் கூடுதலாக +{amount} அடங்கும்"
+      "includesPostPayout": " • சீட்டுத் தொகை பெற்ற பின் கூடுதலாக +{amount} அடங்கும்",
+      "myEnrollmentsHeading": "எனது பதிவுகள் ({count})",
+      "chitNumber": "சீட்டு #{number}",
+      "payoutReceived": "சீட்டுத் தொகை பெறப்பட்டது",
+      "payoutNotReceived": "பெறப்படவில்லை",
+      "payoutReceivedInfo": "மாதம் M{month} • {amount}",
+      "activeRequestBadge": "கோரிக்கை {code}: {status}",
+      "monthlyRate": "மாதாந்திர பங்களிப்பு",
+      "currentMonthDue": "இந்த மாதம் செலுத்த வேண்டியது",
+      "paid": "செலுத்தியது",
+      "outstanding": "நிலுவை",
+      "maturity": "முதிர்வு",
+      "viewDetails": "விவரங்களைக் காண்க",
+      "showAllChits": "அனைத்து சீட்டுகளையும் காட்டு",
+      "requestPayout": "சீட்டுத் தொகை கோரு",
+      "payoutVoucher": "சீட்டு வவுச்சர்",
+      "enrollmentStatement": "அறிக்கை PDF",
+      "requestPayoutModalTitle": "சீட்டுத் தொகை கோரிக்கை — {code}",
+      "selectedChit": "தேர்ந்தெடுக்கப்பட்ட சீட்டு",
+      "applicablePayout": "பொருந்தும் சீட்டுத் தொகை (மாதம் M{month})",
+      "requestNotes": "குறிப்புகள் (விருப்பம்)",
+      "submitPayoutRequest": "கோரிக்கையைச் சமர்ப்பிக்கவும்",
+      "payoutRequestedToast": "{enrollment} க்கான சீட்டுத் தொகை கோரிக்கை {code} சமர்ப்பிக்கப்பட்டது.",
+      "filterByChit": "சீட்டு அடிப்படையில் வடிகட்டு",
+      "allChitsInGroup": "எனது அனைத்து சீட்டுகள் ({count})",
+      "payoutRequestsHistory": "சீட்டுத் தொகை கோரிக்கைகள் ({count})",
+      "disbursedPayoutsHistory": "வழங்கப்பட்ட சீட்டுத் தொகைகள் ({count})",
+      "paymentHistoryHeading": "பங்களிப்புப் பணம் செலுத்தல் வரலாறு ({count})",
+      "noPayments": "இந்தக் குழுவிற்கு இதுவரை பதிவு செய்யப்பட்ட பங்களிப்புச் செலுத்துதல்கள் இல்லை.",
+      "noPayoutActivity": "இந்தத் தேர்வுக்கு இதுவரை சீட்டுத் தொகை கோரிக்கைகள் அல்லது வழங்கல்கள் இல்லை."
     },
     "payments": {
       "emptyTitle": "இதுவரை பதிவு செய்யப்பட்ட செலுத்துதல்கள் இல்லை",
@@ -696,7 +739,13 @@
       "eligibleEnrollment": "தகுதியான செயலில் உள்ள பதிவு",
       "selectEnrollment": "-- பதிவைத் தேர்ந்தெடுக்கவும் --",
       "notesOptional": "குறிப்புகள் (விருப்பம்)",
-      "submitBtn": "கோரிக்கையைச் சமர்ப்பிக்கவும்"
+      "submitBtn": "கோரிக்கையைச் சமர்ப்பிக்கவும்",
+      "selectChitLabel": "சீட்டைத் தேர்ந்தெடுக்கவும்",
+      "notWithdrawn": "சீட்டு எடுக்கப்படவில்லை",
+      "alreadyWithdrawn": "சீட்டுத் தொகை பெறப்பட்டது (மாதம் M{month} • {amount})",
+      "activeRequestExists": "செயலில் உள்ள கோரிக்கை {code} ({status})",
+      "applicablePayoutAmount": "பொருந்தும் சீட்டுத் தொகை",
+      "noEligibleChits": "உங்கள் செயலில் உள்ள அனைத்து பதிவுகளுக்கும் ஏற்கனவே கோரிக்கை உள்ளது அல்லது சீட்டுத் தொகை வழங்கப்பட்டுவிட்டது."
     },
     "savings": {
       "disclaimer": "சேமிப்பு வட்டி மதிப்பீடுகள் சுழற்சி அடிப்படையிலான அதிகபட்ச தகுதியைக் குறிக்கின்றன — உறுப்பினரின் உண்மையான பலன்களுக்கு நிர்வாகியின் ஒப்புதல் அவசியம்.",
@@ -738,6 +787,7 @@
     },
     "contributions": {
       "allStatuses": "அனைத்து நிலைகள்",
+      "allChits": "அனைத்து பதிவுகள்",
       "emptyTitle": "பங்களிப்புக் கடமைகள் இல்லை",
       "emptyDesc": "உங்கள் வழக்கமான சீட்டுத் தவணை அட்டவணை இங்கே தோன்றும்.",
       "monthLine": "மாதம் {month} ({label})",
@@ -1239,7 +1289,13 @@
       "joiningDue": "சேரும் மாத நிலுவை",
       "totalPayable": "உடனடியாகச் செலுத்த வேண்டிய மொத்தத் தொகை",
       "enrolling": "பதிவு செய்யப்படுகிறது...",
-      "confirmEnrollment": "பதிவை உறுதிசெய்க"
+      "confirmEnrollment": "பதிவை உறுதிசெய்க",
+      "multiChitMemberBadge": "{count} சீட்டுகள்",
+      "viewObligations": "கடமைகள் & செலுத்துதல்கள்",
+      "enrollmentFinanceTitle": "பதிவு நிதி விவரம் — {code}",
+      "duePaidOutstanding": "செலுத்த வேண்டியது {due} • செலுத்தியது {paid} • நிலுவை {outstanding}",
+      "recentPaymentsForGroup": "குழுப் பணம் செலுத்தல் வரலாறு ({count})",
+      "noPaymentsForGroup": "இந்தக் குழுவிற்கு இதுவரை பணம் செலுத்தல்கள் பதிவு செய்யப்படவில்லை."
     },
     "collections": {
       "catchUpChecked": "நிலுவை ஈடுசெய் கடமைகள் சரிபார்க்கப்பட்டன: {created} உருவாக்கப்பட்டன, {existing} ஏற்கனவே உள்ளன.",
@@ -1335,7 +1391,8 @@
       "obligationsCovered": "உள்ளடக்கிய கடமைகள்",
       "totalAmount": "மொத்தத் தொகை",
       "methodDate": "முறை / தேதி",
-      "postVerified": "சரிபார்க்கப்பட்ட பணத்தைப் பதிவேற்றுக"
+      "postVerified": "சரிபார்க்கப்பட்ட பணத்தைப் பதிவேற்றுக",
+      "chitTag": "சீட்டு #{number} ({code})"
     }
   },
   "adminFinance": {

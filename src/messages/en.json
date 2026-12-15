@@ -654,7 +654,21 @@
       "outstanding": "Outstanding",
       "nextDue": "Next due: {value}",
       "none": "None",
-      "viewSchedule": "View Schedule & Statement"
+      "viewSchedule": "View Schedule & Statement",
+      "myChitsCount": "My Chits: {count} Enrollment(s)",
+      "activeCount": "{active} Active",
+      "monthlyBaseContribution": "Monthly Base Contribution",
+      "currentMonthRate": "Current Monthly Rate (incl. post-payout)",
+      "currentMonthDue": "Current Month Due",
+      "paidThisMonth": "Paid This Month",
+      "outstandingThisMonth": "Outstanding This Month",
+      "previousMonthsOverdue": "Previous Months Due",
+      "totalOutstanding": "Total Outstanding",
+      "payoutReceivedCount": "{count} Received",
+      "payoutNotReceivedCount": "{count} Not Received",
+      "activeRequestCount": "{count} Active Request(s)",
+      "viewGroupDetails": "View Group Details",
+      "viewSavingsDetails": "View Fund Chit Details"
     },
     "groupDetail": {
       "title": "Group Details",
@@ -667,7 +681,36 @@
       "noObligations": "No contribution obligations found. For Fund Chit schedules & savings, visit {link}.",
       "monthLine": "Month {month} ({label})",
       "dueLine": "Due: {date}",
-      "includesPostPayout": " • Includes +{amount} post-payout"
+      "includesPostPayout": " • Includes +{amount} post-payout",
+      "myEnrollmentsHeading": "My Enrollments ({count})",
+      "chitNumber": "Chit #{number}",
+      "payoutReceived": "Payout Received",
+      "payoutNotReceived": "Not Received",
+      "payoutReceivedInfo": "Month M{month} • {amount}",
+      "activeRequestBadge": "Request {code}: {status}",
+      "monthlyRate": "Monthly Contribution",
+      "currentMonthDue": "Current Month Due",
+      "paid": "Paid",
+      "outstanding": "Outstanding",
+      "maturity": "Maturity",
+      "viewDetails": "View Details",
+      "showAllChits": "Show All Chits",
+      "requestPayout": "Request Payout",
+      "payoutVoucher": "Payout Voucher",
+      "enrollmentStatement": "Statement PDF",
+      "requestPayoutModalTitle": "Request Payout — {code}",
+      "selectedChit": "Selected Chit",
+      "applicablePayout": "Applicable Payout Amount (Month M{month})",
+      "requestNotes": "Notes (Optional)",
+      "submitPayoutRequest": "Submit Request",
+      "payoutRequestedToast": "Payout request {code} submitted for {enrollment}.",
+      "filterByChit": "Filter by Chit",
+      "allChitsInGroup": "All My Chits ({count})",
+      "payoutRequestsHistory": "Payout Requests ({count})",
+      "disbursedPayoutsHistory": "Disbursed Payouts ({count})",
+      "paymentHistoryHeading": "Contribution Payment History ({count})",
+      "noPayments": "No posted contribution payments recorded for this group yet.",
+      "noPayoutActivity": "No payout requests or disbursements for this selection yet."
     },
     "payments": {
       "emptyTitle": "No recorded payments yet",
@@ -696,7 +739,13 @@
       "eligibleEnrollment": "Eligible Active Enrollment",
       "selectEnrollment": "-- Select enrollment --",
       "notesOptional": "Notes (Optional)",
-      "submitBtn": "Submit Request"
+      "submitBtn": "Submit Request",
+      "selectChitLabel": "Select Chit",
+      "notWithdrawn": "Not Withdrawn",
+      "alreadyWithdrawn": "Payout Received (Month M{month} • {amount})",
+      "activeRequestExists": "Active Request {code} ({status})",
+      "applicablePayoutAmount": "Applicable Payout Amount",
+      "noEligibleChits": "All your active enrollments either have an active payout request or have already received a payout."
     },
     "savings": {
       "disclaimer": "Savings interest estimates represent maximum cycle-weighted eligibility — actual member benefits require admin approval.",
@@ -738,6 +787,7 @@
     },
     "contributions": {
       "allStatuses": "All Statuses",
+      "allChits": "All Enrollments",
       "emptyTitle": "No contribution obligations",
       "emptyDesc": "Your Regular Chit installment schedule appears here.",
       "monthLine": "Month {month} ({label})",
@@ -1239,7 +1289,13 @@
       "joiningDue": "Joining Month Due",
       "totalPayable": "Total Payable Immediately",
       "enrolling": "Enrolling...",
-      "confirmEnrollment": "Confirm Enrollment"
+      "confirmEnrollment": "Confirm Enrollment",
+      "multiChitMemberBadge": "{count} Chits",
+      "viewObligations": "Obligations & Payments",
+      "enrollmentFinanceTitle": "Enrollment Financials — {code}",
+      "duePaidOutstanding": "Due {due} • Paid {paid} • Outstanding {outstanding}",
+      "recentPaymentsForGroup": "Group Payment History ({count})",
+      "noPaymentsForGroup": "No payments recorded for this group yet."
     },
     "collections": {
       "catchUpChecked": "Catch-up obligations checked: {created} created, {existing} already present.",
@@ -1335,7 +1391,8 @@
       "obligationsCovered": "Obligations Covered",
       "totalAmount": "Total Amount",
       "methodDate": "Method / Date",
-      "postVerified": "Post Verified Payment"
+      "postVerified": "Post Verified Payment",
+      "chitTag": "Chit #{number} ({code})"
     }
   },
   "adminFinance": {

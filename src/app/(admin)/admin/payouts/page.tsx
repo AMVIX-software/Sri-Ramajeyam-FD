@@ -110,7 +110,9 @@ export default function AdminPayoutsPage() {
     void queryClient.invalidateQueries({ queryKey: queryKeys.payoutRequests.all });
     void queryClient.invalidateQueries({ queryKey: queryKeys.payouts.all });
     void queryClient.invalidateQueries({ queryKey: queryKeys.maturitySettlements.all });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.enrollments.all });
     void queryClient.invalidateQueries({ queryKey: queryKeys.groups.all });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.members.all });
     void queryClient.invalidateQueries({ queryKey: queryKeys.obligations.all });
     void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
     void queryClient.invalidateQueries({ queryKey: queryKeys.receipts.all });
@@ -687,7 +689,7 @@ export default function AdminPayoutsPage() {
                 .filter((e) => e.payoutStatus !== "RECEIVED")
                 .map((e) => (
                   <option key={e.id} value={e.id}>
-                    {e.enrollmentCode} — {e.member?.name} ({e.group?.groupCode})
+                    {e.enrollmentCode} (Chit #{e.enrollmentNumber}) — {e.member?.name} ({e.group?.groupCode})
                   </option>
                 ))}
             </Select>
