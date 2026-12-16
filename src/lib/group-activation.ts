@@ -4,6 +4,7 @@ import { formatPaiseToINR } from "@/lib/format";
 import type { ApiPaginatedResponse } from "@/types/api";
 import type {
   BackendGroupStatus,
+  BackendGroupType,
   FundChitTermStatus,
   GroupDetailsView,
   SafeGroupSummary,
@@ -14,8 +15,16 @@ export type TranslatorFn = (
   params?: Record<string, string | number | null | undefined>,
 ) => string;
 
-export function canActivateGroup(status: BackendGroupStatus): boolean {
+export function canActivateGroup(
+  status: BackendGroupStatus,
+  type?: BackendGroupType,
+): boolean {
+  if (type === "ELA_CHIT") return false;
   return status === "DRAFT";
+}
+
+export function isActivationRestrictedGroup(type: BackendGroupType): boolean {
+  return type === "ELA_CHIT";
 }
 
 export function canEditGroup(status: BackendGroupStatus): boolean {

@@ -44,8 +44,9 @@ export default function MemberGroupsPage() {
           <div className="grid gap-4 md:grid-cols-2">
             {groups.map((grp) => {
               const isFundChit = grp.groupType === "FUND_CHIT";
+              const isRegularChit = grp.groupType === "FIXED_CHIT";
               const showAdjustedRate =
-                !isFundChit &&
+                isRegularChit &&
                 grp.currentMonthContributionPaise !== grp.monthlyBaseContributionPaise;
 
               return (
@@ -155,7 +156,7 @@ export default function MemberGroupsPage() {
                       </div>
                     </div>
 
-                    {!isFundChit && (
+                    {isRegularChit && (
                       <div className="flex flex-wrap items-center gap-2 text-xs">
                         {grp.payoutSummary.receivedCount > 0 && (
                           <span className="rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-[#166534] dark:text-emerald-300 px-2.5 py-0.5 font-medium">

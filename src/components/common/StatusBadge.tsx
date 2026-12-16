@@ -11,6 +11,7 @@ import {
   CalendarClock,
   Sparkles,
   RotateCcw,
+  Gavel,
 } from "lucide-react";
 import { useAppPreferences } from "@/i18n/I18nContext";
 import { cn } from "@/lib/utils";
@@ -105,6 +106,7 @@ const statusConfig: Record<
 
   FIXED_CHIT: { tone: "success", Icon: CheckCircle2 },
   FUND_CHIT: { tone: "gold", Icon: Sparkles },
+  ELA_CHIT: { tone: "info", Icon: Gavel },
   AMAVASAI: { tone: "gold", Icon: Sparkles },
   POURNAMI: { tone: "gold", Icon: Sparkles },
   MONTHLY: { tone: "info", Icon: CalendarClock },

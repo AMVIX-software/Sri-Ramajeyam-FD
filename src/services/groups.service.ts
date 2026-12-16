@@ -5,6 +5,10 @@ import type {
   BackendGroupStatus,
   BackendGroupType,
   BorrowingDetailsView,
+  ElaChitCycle,
+  ElaCollectionFrequency,
+  ElaScheduleMode,
+  ElaSchedulePreviewView,
   EnrollmentDetailsView,
   FundReservationStatus,
   GroupBorrowingSummaryView,
@@ -35,6 +39,19 @@ export interface PreviewSchedulePayload {
   dueDay: number;
 }
 
+export interface PreviewElaSchedulePayload {
+  durationCycles: number;
+  startMonth: string;
+  collectionFrequency?: ElaCollectionFrequency;
+  elaCycles: Array<{
+    cycleNumber: number;
+    dueDate?: string;
+    monthLabel?: string;
+    contributionPaise: number;
+    scheduledPayoutPaise: number;
+  }>;
+}
+
 export interface CreateGroupPayload {
   groupCode?: string;
   name: string;
@@ -46,6 +63,16 @@ export interface CreateGroupPayload {
   durationMonths: number;
   startMonth: string;
   dueDay: number;
+  collectionFrequency?: ElaCollectionFrequency;
+  scheduleMode?: ElaScheduleMode;
+  templateKey?: string;
+  elaCycles?: Array<{
+    cycleNumber: number;
+    dueDate?: string;
+    monthLabel?: string;
+    contributionPaise: number;
+    scheduledPayoutPaise: number;
+  }>;
 }
 
 export interface UpdateGroupPayload {
@@ -57,12 +84,25 @@ export interface UpdateGroupPayload {
   durationMonths?: number;
   startMonth?: string;
   dueDay?: number;
+  collectionFrequency?: ElaCollectionFrequency;
+  scheduleMode?: ElaScheduleMode;
+  templateKey?: string;
+  elaCycles?: ElaChitCycle[];
 }
 
 export const groupsService = {
   async previewSchedule(payload: PreviewSchedulePayload): Promise<SchedulePreviewView> {
     return unwrapApiData(
       apiClient.post<ApiSuccessResponse<SchedulePreviewView>>("/groups/preview-schedule", payload),
+    );
+  },
+
+  async previewElaSchedule(payload: PreviewElaSchedulePayload): Promise<ElaSchedulePreviewView> {
+    return unwrapApiData(
+      apiClient.post<ApiSuccessResponse<ElaSchedulePreviewView>>(
+        "/groups/preview-ela-schedule",
+        payload,
+      ),
     );
   },
 

@@ -149,6 +149,7 @@ jest.mock("@/services/groups.service", () => ({
     list: jest.fn(),
     create: (...args: unknown[]) => mockGroupsCreate(...args),
     previewSchedule: jest.fn(),
+    previewElaSchedule: jest.fn(),
     activate: (...args: unknown[]) => mockGroupsActivate(...args),
   },
 }));
@@ -162,6 +163,9 @@ jest.mock("@/services/members.service", () => ({
 jest.mock("@/services/fund-chit.service", () => ({
   fundChitService: {
     listGroups: jest.fn(),
+    createGroup: jest.fn(),
+    createTerm: jest.fn(),
+    previewCalendar: jest.fn(),
   },
 }));
 
@@ -250,8 +254,8 @@ describe("Task 1 & Task 2 — Post-Creation Navigation & DRAFT Group Activation"
 
     // Also verify CreateGroupPage wires onSuccess to redirect to /admin/groups (not /admin/groups/[id])
     renderToStaticMarkup(React.createElement(CreateGroupPage));
-    const createGroupMutation = capturedMutations[1]!;
-    createGroupMutation.onSuccess?.(makeGroupSummary());
+    const createGroupMutation = capturedMutations[capturedMutations.length - 1]!;
+    createGroupMutation.onSuccess?.({ kind: "REGULAR_CHIT", id: "grp-1" });
     await Promise.resolve();
     expect(mockRouterPush).toHaveBeenLastCalledWith("/admin/groups");
   });
@@ -282,7 +286,7 @@ describe("Task 1 & Task 2 — Post-Creation Navigation & DRAFT Group Activation"
 
   it("3. Failed group or member creation does not redirect and shows error toast", () => {
     renderToStaticMarkup(React.createElement(CreateGroupPage));
-    const groupCreateMut = capturedMutations[1]!;
+    const groupCreateMut = capturedMutations[capturedMutations.length - 1]!;
     groupCreateMut.onError?.(new Error("Group code already exists."));
     expect(mockRouterPush).not.toHaveBeenCalled();
     expect(mockToastError).toHaveBeenCalledWith("Group code already exists.");

@@ -5,10 +5,11 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { CheckCircle2, Download, Edit3, Eye, Lock, Plus, Users, XCircle } from "lucide-react";
+import { CheckCircle2, Download, Edit3, Eye, Lock, Plus, ShieldAlert, Users, XCircle } from "lucide-react";
 import { AdminShell } from "@/components/layouts/AdminShell";
 import { ConfirmDialog, ErrorState, LoadingState } from "@/components/common/CommonUi";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { ElaScheduleEditor } from "@/components/groups/ElaScheduleEditor";
 import {
   Button,
   Card,
@@ -27,8 +28,19 @@ import { reportsService } from "@/services/reports.service";
 import { getErrorMessage } from "@/services/api-client";
 import { queryKeys } from "@/hooks/queries/query-keys";
 import { useAppPreferences } from "@/i18n/I18nContext";
+import {
+  elaCyclesToEditableRows,
+  validateElaEditableRows,
+  type ElaEditableRow,
+} from "@/lib/ela-chit-templates";
 import { formatDateDDMMYYYY, formatPaiseToINR, rupeesToPaise, triggerBlobDownload } from "@/lib/format";
-import type { GroupEnrollmentRow, LateEnrollmentCalculationResult } from "@/types/backend";
+import { canActivateGroup } from "@/lib/group-activation";
+import type {
+  ElaCollectionFrequency,
+  ElaScheduleMode,
+  GroupEnrollmentRow,
+  LateEnrollmentCalculationResult,
+} from "@/types/backend";
 
 export default function AdminGroupDetailsPage() {
   const { t } = useAppPreferences();
@@ -46,6 +58,11 @@ export default function AdminGroupDetailsPage() {
   const [editDuration, setEditDuration] = useState("25");
   const [editStartMonth, setEditStartMonth] = useState("");
   const [editDueDay, setEditDueDay] = useState("5");
+  const [editElaFrequency, setEditElaFrequency] = useState<ElaCollectionFrequency>("MONTHLY");
+  const [editElaMode, setEditElaMode] = useState<ElaScheduleMode>("MANUAL");
+  const [editElaTemplateKey, setEditElaTemplateKey] = useState("");
+  const [editElaRows, setEditElaRows] = useState<ElaEditableRow[]>([]);
+  const [editElaErrors, setEditElaErrors] = useState<string[]>([]);
 
   const [enrollOpen, setEnrollOpen] = useState(false);
   const [selectedMemberId, setSelectedMemberId] = useState("");
@@ -80,6 +97,11 @@ export default function AdminGroupDetailsPage() {
       setEditDuration(String(loadedGroup.durationMonths));
       setEditStartMonth(loadedGroup.startMonth);
       setEditDueDay(String(loadedGroup.dueDay));
+      setEditElaFrequency(loadedGroup.collectionFrequency ?? "MONTHLY");
+      setEditElaMode(loadedGroup.scheduleMode ?? "MANUAL");
+      setEditElaTemplateKey(loadedGroup.templateKey ?? "");
+      setEditElaRows(elaCyclesToEditableRows(loadedGroup.elaSchedule ?? []));
+      setEditElaErrors([]);
       setEditOpen(true);
     }
   }, [groupQuery.data]);
@@ -144,6 +166,27 @@ export default function AdminGroupDetailsPage() {
 
   const updateDraftMutation = useMutation({
     mutationFn: () => {
+      if (groupQuery.data?.type === "ELA_CHIT") {
+        const duration = Number(editDuration);
+        const validation = validateElaEditableRows(editElaRows, duration);
+        if (!validation.valid) {
+          setEditElaErrors(validation.errors);
+          throw new Error(validation.errors[0] ?? t("adminOps.unifiedNew.ela.validationHeading"));
+        }
+        setEditElaErrors([]);
+        return groupsService.update(groupId, {
+          name: editName.trim(),
+          description: editDesc.trim() || undefined,
+          durationMonths: duration,
+          startMonth: editStartMonth,
+          dueDay: Number(editDueDay),
+          collectionFrequency: editElaFrequency,
+          scheduleMode: editElaMode,
+          templateKey: editElaTemplateKey || undefined,
+          elaCycles: validation.cycles,
+        });
+      }
+
       const initialPayoutPaise = rupeesToPaise(editInitialPayout);
       const baseContributionPaise = rupeesToPaise(editBaseContrib);
       const monthlyInterestPaise = rupeesToPaise(editMonthlyInterest);
@@ -284,8 +327,16 @@ export default function AdminGroupDetailsPage() {
     setEditDuration(String(group.durationMonths));
     setEditStartMonth(group.startMonth);
     setEditDueDay(String(group.dueDay));
+    setEditElaFrequency(group.collectionFrequency ?? "MONTHLY");
+    setEditElaMode(group.scheduleMode ?? "MANUAL");
+    setEditElaTemplateKey(group.templateKey ?? "");
+    setEditElaRows(elaCyclesToEditableRows(group.elaSchedule ?? []));
+    setEditElaErrors([]);
     setEditOpen(true);
   };
+
+  const isElaGroup = group.type === "ELA_CHIT";
+  const elaCycles = group.elaSchedule ?? [];
 
   return (
     <AdminShell
@@ -304,10 +355,12 @@ export default function AdminGroupDetailsPage() {
                   {t("adminOps.groupDetail.term", { start: group.startMonth, end: group.endMonth, months: group.durationMonths, day: group.dueDay })}
                 </span>
               </div>
-              <p className="text-xs text-[var(--text-secondary)]">
-                {t("adminOps.groupDetail.distinctMembers")}: <strong>{group.distinctMemberCount}</strong> • {t("adminOps.groupDetail.totalEnrollments")}:{" "}
-                <strong>{group.totalEnrollments}</strong> {t("adminOps.groupDetail.unlimitedPerGroup")}
-              </p>
+              {!isElaGroup && (
+                <p className="text-xs text-[var(--text-secondary)]">
+                  {t("adminOps.groupDetail.distinctMembers")}: <strong>{group.distinctMemberCount}</strong> • {t("adminOps.groupDetail.totalEnrollments")}:{" "}
+                  <strong>{group.totalEnrollments}</strong> {t("adminOps.groupDetail.unlimitedPerGroup")}
+                </p>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -316,29 +369,96 @@ export default function AdminGroupDetailsPage() {
                   <Button size="sm" variant="outline" onClick={openEditModal}>
                     <Edit3 className="h-3.5 w-3.5" /> {t("adminOps.groupDetail.editDraftRules")}
                   </Button>
-                  <Button size="sm" onClick={() => setActivateConfirmOpen(true)}>
-                    <CheckCircle2 className="h-3.5 w-3.5" /> {t("adminOps.groupDetail.activateGroup")}
-                  </Button>
+                  {canActivateGroup(group.status, group.type) && (
+                    <Button size="sm" onClick={() => setActivateConfirmOpen(true)}>
+                      <CheckCircle2 className="h-3.5 w-3.5" /> {t("adminOps.groupDetail.activateGroup")}
+                    </Button>
+                  )}
                 </>
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-soft)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs text-[var(--text-secondary)]">
                   <Lock className="h-3.5 w-3.5" /> {t("adminOps.groupDetail.locked")}
                 </span>
               )}
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={generateObligationsMutation.isPending}
-                onClick={() => generateObligationsMutation.mutate()}
-              >
-                {t("adminOps.groupDetail.generateObligations")}
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => void exportGroupStatement("pdf")}>
-                <Download className="h-3.5 w-3.5" /> {t("adminOps.groupDetail.statementPdf")}
-              </Button>
+              {!isElaGroup && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={generateObligationsMutation.isPending}
+                    onClick={() => generateObligationsMutation.mutate()}
+                  >
+                    {t("adminOps.groupDetail.generateObligations")}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => void exportGroupStatement("pdf")}>
+                    <Download className="h-3.5 w-3.5" /> {t("adminOps.groupDetail.statementPdf")}
+                  </Button>
+                </>
+              )}
             </div>
           </CardContent>
         </Card>
+
+        {isElaGroup ? (
+          <>
+            <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50/70 dark:bg-amber-950/30 p-3.5 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
+              <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5 text-[#D97706]" />
+              <div>
+                <p className="font-semibold">{t("adminOps.groupDetail.elaPolicyTitle")}</p>
+                <p className="mt-0.5">{t("adminOps.groupDetail.elaPolicyDescription")}</p>
+              </div>
+            </div>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>
+                  {t("adminOps.groupDetail.elaScheduleHeading", { count: elaCycles.length })}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-0 overflow-x-auto">
+                {elaCycles.length === 0 ? (
+                  <div className="p-5 text-xs text-[var(--text-secondary)]">
+                    {t("adminOps.groupDetail.elaEmptySchedule")}
+                  </div>
+                ) : (
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-[var(--bg-canvas)] border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
+                      <tr>
+                        <th className="px-4 py-2.5">{t("adminOps.unifiedNew.ela.colCycle")}</th>
+                        <th className="px-4 py-2.5">{t("adminOps.unifiedNew.ela.colMonthLabel")}</th>
+                        <th className="px-4 py-2.5">{t("adminOps.unifiedNew.ela.colDueDateOpt")}</th>
+                        <th className="px-4 py-2.5 text-right">{t("adminOps.unifiedNew.ela.colContribution")}</th>
+                        <th className="px-4 py-2.5 text-right">{t("adminOps.unifiedNew.ela.colPayout")}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border-soft)]">
+                      {elaCycles.map((c) => (
+                        <tr key={c.cycleNumber}>
+                          <td className="px-4 py-2 font-semibold tabular-nums">
+                            {t("adminOps.unifiedNew.ela.cycleLabel", { cycle: c.cycleNumber })}
+                          </td>
+                          <td className="px-4 py-2 text-[var(--text-secondary)]">
+                            {c.monthLabel ?? "—"}
+                          </td>
+                          <td className="px-4 py-2 tabular-nums text-[var(--text-secondary)]">
+                            {c.dueDate ? formatDateDDMMYYYY(c.dueDate) : "—"}
+                          </td>
+                          <td className="px-4 py-2 text-right font-semibold tabular-nums">
+                            {formatPaiseToINR(c.contributionPaise)}
+                          </td>
+                          <td className="px-4 py-2 text-right font-semibold tabular-nums text-[#166534]">
+                            {formatPaiseToINR(c.scheduledPayoutPaise)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </CardContent>
+            </Card>
+          </>
+        ) : (
+          <>
 
         {/* Financial & Cash Position Cards */}
         <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
@@ -566,6 +686,8 @@ export default function AdminGroupDetailsPage() {
             </CardContent>
           </Card>
         )}
+          </>
+        )}
       </div>
 
       {/* Enrollment Obligations & Payments Modal */}
@@ -647,7 +769,12 @@ export default function AdminGroupDetailsPage() {
       />
 
       {/* Edit Draft Modal */}
-      <Modal open={editOpen} onClose={() => setEditOpen(false)} title={t("adminOps.groupDetail.editTitle")}>
+      <Modal
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        title={t("adminOps.groupDetail.editTitle")}
+        maxWidth={isElaGroup ? "max-w-3xl" : "max-w-lg"}
+      >
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -661,81 +788,149 @@ export default function AdminGroupDetailsPage() {
             </Label>
             <Input id="eg-name" value={editName} onChange={(e) => setEditName(e.target.value)} required />
           </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div>
-              <Label htmlFor="eg-payout" required>
-                {t("adminOps.groupNew.initialPayout")}
-              </Label>
-              <Input
-                id="eg-payout"
-                type="number"
-                value={editInitialPayout}
-                onChange={(e) => setEditInitialPayout(e.target.value)}
-                required
+          {isElaGroup ? (
+            <>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <Label htmlFor="eg-dur" required>
+                    {t("adminOps.unifiedNew.ela.durationCycles")}
+                  </Label>
+                  <Input
+                    id="eg-dur"
+                    type="number"
+                    min={1}
+                    max={120}
+                    value={editDuration}
+                    onChange={(e) => setEditDuration(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="eg-start" required>
+                    {t("adminOps.groupDetail.startShort")}
+                  </Label>
+                  <Input
+                    id="eg-start"
+                    value={editStartMonth}
+                    onChange={(e) => setEditStartMonth(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="eg-freq" required>
+                    {t("adminOps.unifiedNew.ela.frequencyLabel")}
+                  </Label>
+                  <Select
+                    id="eg-freq"
+                    value={editElaFrequency}
+                    onChange={(e) => setEditElaFrequency(e.target.value as ElaCollectionFrequency)}
+                  >
+                    <option value="MONTHLY">{t("adminOps.unifiedNew.ela.freqMonthly")}</option>
+                    <option value="BIWEEKLY">{t("adminOps.unifiedNew.ela.freqBiweekly")}</option>
+                    <option value="WEEKLY">{t("adminOps.unifiedNew.ela.freqWeekly")}</option>
+                    <option value="CUSTOM">{t("adminOps.unifiedNew.ela.freqCustom")}</option>
+                  </Select>
+                </div>
+              </div>
+              <ElaScheduleEditor
+                rows={editElaRows}
+                durationCycles={Number(editDuration) || 1}
+                scheduleMode={editElaMode}
+                selectedTemplateKey={editElaTemplateKey}
+                validationErrors={editElaErrors}
+                onChangeRows={(next) => {
+                  setEditElaRows(next);
+                  setEditElaErrors([]);
+                }}
+                onChangeMode={setEditElaMode}
+                onApplyTemplate={(tpl) => {
+                  setEditElaTemplateKey(tpl.key);
+                  setEditDuration(String(tpl.durationCycles));
+                  setEditStartMonth(tpl.defaultStartMonth);
+                  setEditElaFrequency(tpl.collectionFrequency);
+                  setEditElaRows(tpl.rows);
+                  setEditElaErrors([]);
+                }}
+                onSyncDuration={(count) => setEditDuration(String(count))}
               />
+            </>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <Label htmlFor="eg-payout" required>
+                  {t("adminOps.groupNew.initialPayout")}
+                </Label>
+                <Input
+                  id="eg-payout"
+                  type="number"
+                  value={editInitialPayout}
+                  onChange={(e) => setEditInitialPayout(e.target.value)}
+                  required
+                />
+              </div>
+              <div>
+                <Label htmlFor="eg-base" required>
+                  {t("adminOps.groupDetail.baseContribShort")}
+                </Label>
+                <Input
+                  id="eg-base"
+                  type="number"
+                  value={editBaseContrib}
+                  onChange={(e) => setEditBaseContrib(e.target.value)}
+                  required
+                />
+              </div>
+              <div>
+                <Label htmlFor="eg-inc" required>
+                  {t("adminOps.groupDetail.incrementShort")}
+                </Label>
+                <Input
+                  id="eg-inc"
+                  type="number"
+                  value={editMonthlyInterest}
+                  onChange={(e) => setEditMonthlyInterest(e.target.value)}
+                  required
+                />
+              </div>
+              <div>
+                <Label htmlFor="eg-dur" required>
+                  {t("adminOps.groupNew.durationMonths")}
+                </Label>
+                <Input
+                  id="eg-dur"
+                  type="number"
+                  value={editDuration}
+                  onChange={(e) => setEditDuration(e.target.value)}
+                  required
+                />
+              </div>
+              <div>
+                <Label htmlFor="eg-start" required>
+                  {t("adminOps.groupDetail.startShort")}
+                </Label>
+                <Input
+                  id="eg-start"
+                  value={editStartMonth}
+                  onChange={(e) => setEditStartMonth(e.target.value)}
+                  required
+                />
+              </div>
+              <div>
+                <Label htmlFor="eg-due" required>
+                  {t("adminOps.groupDetail.dueDay")}
+                </Label>
+                <Input
+                  id="eg-due"
+                  type="number"
+                  min={1}
+                  max={28}
+                  value={editDueDay}
+                  onChange={(e) => setEditDueDay(e.target.value)}
+                  required
+                />
+              </div>
             </div>
-            <div>
-              <Label htmlFor="eg-base" required>
-                {t("adminOps.groupDetail.baseContribShort")}
-              </Label>
-              <Input
-                id="eg-base"
-                type="number"
-                value={editBaseContrib}
-                onChange={(e) => setEditBaseContrib(e.target.value)}
-                required
-              />
-            </div>
-            <div>
-              <Label htmlFor="eg-inc" required>
-                {t("adminOps.groupDetail.incrementShort")}
-              </Label>
-              <Input
-                id="eg-inc"
-                type="number"
-                value={editMonthlyInterest}
-                onChange={(e) => setEditMonthlyInterest(e.target.value)}
-                required
-              />
-            </div>
-            <div>
-              <Label htmlFor="eg-dur" required>
-                {t("adminOps.groupNew.durationMonths")}
-              </Label>
-              <Input
-                id="eg-dur"
-                type="number"
-                value={editDuration}
-                onChange={(e) => setEditDuration(e.target.value)}
-                required
-              />
-            </div>
-            <div>
-              <Label htmlFor="eg-start" required>
-                {t("adminOps.groupDetail.startShort")}
-              </Label>
-              <Input
-                id="eg-start"
-                value={editStartMonth}
-                onChange={(e) => setEditStartMonth(e.target.value)}
-                required
-              />
-            </div>
-            <div>
-              <Label htmlFor="eg-due" required>
-                {t("adminOps.groupDetail.dueDay")}
-              </Label>
-              <Input
-                id="eg-due"
-                type="number"
-                min={1}
-                max={28}
-                value={editDueDay}
-                onChange={(e) => setEditDueDay(e.target.value)}
-                required
-              />
-            </div>
-          </div>
+          )}
           <div>
             <Label htmlFor="eg-desc">{t("adminOps.groupDetail.description")}</Label>
             <Input id="eg-desc" value={editDesc} onChange={(e) => setEditDesc(e.target.value)} />

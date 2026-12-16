@@ -17,11 +17,16 @@ export function resolveMemberGroups(
 ): MemberGroupAggregation[] {
   if (!envelope) return [];
   if (Array.isArray(envelope.summary?.groups)) {
-    return envelope.summary.groups;
+    return envelope.summary.groups.filter(
+      (g) => !(g.groupType === "ELA_CHIT" && g.groupStatus === "DRAFT"),
+    );
   }
 
   const map = new Map<string, MemberGroupAggregation>();
   for (const row of envelope.data ?? []) {
+    if (row.groupType === "ELA_CHIT" && row.groupStatus === "DRAFT") {
+      continue;
+    }
     const key = `${row.groupType}:${row.groupId}`;
     const isActive = row.enrollmentStatus === "ACTIVE";
     let entry = map.get(key);

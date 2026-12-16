@@ -17,14 +17,19 @@ export async function completeGroupCreation({
   router,
   onSuccessToast,
   message,
+  invalidateFundChit = false,
 }: {
   queryClient: Pick<QueryClient, "invalidateQueries">;
   router: RouterLike;
   onSuccessToast: (msg: string) => void;
   message: string;
+  invalidateFundChit?: boolean;
 }): Promise<void> {
   onSuccessToast(message);
   await queryClient.invalidateQueries({ queryKey: queryKeys.groups.all });
+  if (invalidateFundChit) {
+    await queryClient.invalidateQueries({ queryKey: ["fund-chit"] });
+  }
   void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
   router.push(ADMIN_GROUPS_LIST_ROUTE);
 }

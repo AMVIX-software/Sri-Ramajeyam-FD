@@ -7,7 +7,9 @@ import type { ReportEnvelope } from "@/types/api";
 export type BackendUserRole = "ADMIN" | "MEMBER";
 export type BackendUserStatus = "ACTIVE" | "INACTIVE";
 export type BackendMemberStatus = "ACTIVE" | "INACTIVE";
-export type BackendGroupType = "FIXED_CHIT" | "FUND_CHIT" | "AMAVASAI_SAVINGS";
+export type BackendGroupType = "FIXED_CHIT" | "FUND_CHIT" | "ELA_CHIT" | "AMAVASAI_SAVINGS";
+export type ElaCollectionFrequency = "MONTHLY" | "BIWEEKLY" | "WEEKLY" | "CUSTOM";
+export type ElaScheduleMode = "MANUAL" | "TEMPLATE" | "CSV";
 export type BackendGroupStatus = "DRAFT" | "ACTIVE" | "COMPLETED" | "CANCELLED";
 export type BackendEnrollmentStatus = "ACTIVE" | "CANCELLED" | "COMPLETED";
 export type BackendEnrollmentPayoutStatus = "NOT_RECEIVED" | "RECEIVED";
@@ -154,6 +156,27 @@ export interface PayoutScheduleItem {
   payoutAmountPaise: number;
 }
 
+export interface ElaChitCycle {
+  cycleNumber: number;
+  dueDate?: string | null;
+  monthLabel?: string | null;
+  contributionPaise: number;
+  scheduledPayoutPaise: number;
+}
+
+export interface ElaSchedulePreviewView {
+  durationCycles: number;
+  startMonth: string;
+  endMonth: string;
+  collectionFrequency: ElaCollectionFrequency;
+  totalContributionPerMemberPaise: number;
+  minContributionPaise: number;
+  maxContributionPaise: number;
+  minPayoutPaise: number;
+  maxPayoutPaise: number;
+  cycles: ElaChitCycle[];
+}
+
 export interface SafeGroupSummary {
   id: string;
   groupCode: string;
@@ -177,6 +200,9 @@ export interface SafeGroupSummary {
   currency: string;
   status: BackendGroupStatus;
   calculationVersion: number;
+  collectionFrequency?: ElaCollectionFrequency | null;
+  scheduleMode?: ElaScheduleMode | null;
+  templateKey?: string | null;
   activatedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -184,6 +210,7 @@ export interface SafeGroupSummary {
 
 export interface GroupDetailsView extends SafeGroupSummary {
   payoutSchedule: PayoutScheduleItem[] | null;
+  elaSchedule?: ElaChitCycle[] | null;
 }
 
 export interface SchedulePreviewView {
