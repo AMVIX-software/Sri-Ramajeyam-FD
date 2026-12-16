@@ -17,6 +17,7 @@ import {
   Megaphone,
 } from "lucide-react";
 import { BrandLogo, DemoBanner, LanguageSwitcher, ThemeSwitcher } from "@/components/common/CommonUi";
+import { AppBreadcrumb } from "@/components/navigation/AppBreadcrumb";
 import { useAppPreferences } from "@/i18n/I18nContext";
 import { useAuth } from "@/providers/auth-provider";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
@@ -45,9 +46,11 @@ const MEMBER_BOTTOM_TABS = [
 
 export function MemberShell({
   title,
+  breadcrumbLabel,
   children,
 }: {
   title: string;
+  breadcrumbLabel?: string;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -65,7 +68,9 @@ export function MemberShell({
               <BrandLogo compact />
             </Link>
             <div className="min-w-0">
-              <h1 className="truncate text-base font-bold text-[var(--text-primary)]">{title}</h1>
+              <span className="block truncate text-sm sm:text-base font-bold text-[var(--text-primary)]">
+                {t("shared.shell.memberPortal")}
+              </span>
               <p className="text-[11px] text-[var(--text-secondary)] truncate">
                 {memberProfile
                   ? `${memberProfile.name} (${memberProfile.memberCode})`
@@ -119,7 +124,15 @@ export function MemberShell({
           </div>
         </aside>
 
-        <main className="flex-1 min-w-0 overflow-x-hidden">{children}</main>
+        <main className="flex-1 min-w-0 overflow-x-hidden">
+          <div className="mb-4 space-y-1.5 min-w-0">
+            <AppBreadcrumb dynamicLabel={breadcrumbLabel} className="no-print" />
+            <h1 className="text-lg sm:text-xl font-bold tracking-tight text-[var(--text-primary)] break-words">
+              {title}
+            </h1>
+          </div>
+          {children}
+        </main>
       </div>
 
       <nav

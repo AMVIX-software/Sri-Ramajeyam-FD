@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -57,6 +57,32 @@ export default function AdminGroupDetailsPage() {
     queryKey: queryKeys.groups.detail(groupId),
     queryFn: () => groupsService.getById(groupId),
   });
+
+  const autoEditHandledRef = useRef(false);
+  useEffect(() => {
+    const loadedGroup = groupQuery.data;
+    if (
+      autoEditHandledRef.current ||
+      !loadedGroup ||
+      loadedGroup.status !== "DRAFT" ||
+      typeof window === "undefined"
+    ) {
+      return;
+    }
+    const paramsObj = new URLSearchParams(window.location.search);
+    if (paramsObj.get("edit") === "1") {
+      autoEditHandledRef.current = true;
+      setEditName(loadedGroup.name);
+      setEditDesc(loadedGroup.description ?? "");
+      setEditInitialPayout(String((loadedGroup.initialPayoutPaise ?? 0) / 100));
+      setEditBaseContrib(String((loadedGroup.baseContributionPaise ?? 0) / 100));
+      setEditMonthlyInterest(String((loadedGroup.monthlyInterestPaise ?? 0) / 100));
+      setEditDuration(String(loadedGroup.durationMonths));
+      setEditStartMonth(loadedGroup.startMonth);
+      setEditDueDay(String(loadedGroup.dueDay));
+      setEditOpen(true);
+    }
+  }, [groupQuery.data]);
 
   const fundBalanceQuery = useQuery({
     queryKey: queryKeys.groups.fundBalance(groupId),
@@ -264,11 +290,7 @@ export default function AdminGroupDetailsPage() {
   return (
     <AdminShell
       title={`${group.name} (${group.groupCode})`}
-      breadcrumbs={[
-        { label: t("nav.dashboard"), href: "/admin/dashboard" },
-        { label: t("nav.groups"), href: "/admin/groups" },
-        { label: group.groupCode },
-      ]}
+      breadcrumbLabel={group.name}
     >
       <div className="space-y-5">
         {/* Top Action Card */}

@@ -2,23 +2,34 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
-import { Plus, Layers, Users, PiggyBank } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Plus, Layers, Users, PiggyBank, CheckCircle2, Edit3, AlertCircle } from "lucide-react";
+import { toast } from "sonner";
 import { AdminShell } from "@/components/layouts/AdminShell";
-import { EmptyState, ErrorState, LoadingState } from "@/components/common/CommonUi";
+import { ConfirmDialog, EmptyState, ErrorState, LoadingState } from "@/components/common/CommonUi";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { Button, Card, CardContent, Input, Select } from "@/components/ui/primitives";
 import { groupsService } from "@/services/groups.service";
 import { fundChitService } from "@/services/fund-chit.service";
+import { getErrorMessage } from "@/services/api-client";
 import { queryKeys } from "@/hooks/queries/query-keys";
 import { useAppPreferences } from "@/i18n/I18nContext";
 import { formatPaiseToINR } from "@/lib/format";
-import type { BackendGroupStatus } from "@/types/backend";
+import {
+  buildGroupActivationDetails,
+  canActivateGroup,
+  canEditGroup,
+  syncActivatedGroupInQueries,
+} from "@/lib/group-activation";
+import type { BackendGroupStatus, SafeGroupSummary } from "@/types/backend";
 
 export default function AdminGroupsPage() {
   const { t } = useAppPreferences();
+  const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [search, setSearch] = useState<string>("");
+  const [activateTarget, setActivateTarget] = useState<SafeGroupSummary | null>(null);
+  const [activationError, setActivationError] = useState<string | null>(null);
 
   const groupsQuery = useQuery({
     queryKey: queryKeys.groups.list({
@@ -42,14 +53,23 @@ export default function AdminGroupsPage() {
   const groups = groupsQuery.data?.data ?? [];
   const fundGroups = fundGroupsQuery.data?.data ?? [];
 
+  const activateMutation = useMutation({
+    mutationFn: (groupId: string) => groupsService.activate(groupId),
+    onSuccess: (activated) => {
+      toast.success(t("adminOps.groupDetail.activated"));
+      setActivateTarget(null);
+      setActivationError(null);
+      syncActivatedGroupInQueries(queryClient, activated);
+    },
+    onError: (err) => {
+      const message = getErrorMessage(err);
+      setActivationError(message);
+      toast.error(message);
+    },
+  });
+
   return (
-    <AdminShell
-      title={t("nav.groups")}
-      breadcrumbs={[
-        { label: t("nav.dashboard"), href: "/admin/dashboard" },
-        { label: t("nav.groups") },
-      ]}
-    >
+    <AdminShell title={t("nav.groups")}>
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
@@ -175,13 +195,34 @@ export default function AdminGroupsPage() {
                       </p>
                     )}
 
-                    <div className="pt-2 border-t border-[var(--border-soft)]">
-                      <Link href={`/admin/groups/${g.id}`} className="w-full block">
-                        <Button variant="outline" className="w-full">
-                          <Layers className="h-4 w-4" />
-                          <span>{t("pages.openGroupDetails")}</span>
+                    <div className="pt-2 border-t border-[var(--border-soft)] flex flex-wrap items-center gap-2">
+                      <Link href={`/admin/groups/${g.id}`} className="flex-1 min-w-[120px]">
+                        <Button variant="outline" size="sm" className="w-full">
+                          <Layers className="h-3.5 w-3.5" />
+                          <span>{t("adminOps.groups.viewDetails")}</span>
                         </Button>
                       </Link>
+                      {canEditGroup(g.status) && (
+                        <Link href={`/admin/groups/${g.id}?edit=1`}>
+                          <Button variant="outline" size="sm">
+                            <Edit3 className="h-3.5 w-3.5" />
+                            <span>{t("adminOps.groups.editGroup")}</span>
+                          </Button>
+                        </Link>
+                      )}
+                      {canActivateGroup(g.status) && (
+                        <Button
+                          size="sm"
+                          disabled={activateMutation.isPending}
+                          onClick={() => {
+                            setActivationError(null);
+                            setActivateTarget(g);
+                          }}
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          <span>{t("adminOps.groups.activateGroup")}</span>
+                        </Button>
+                      )}
                     </div>
                   </CardContent>
                 </Card>
@@ -231,6 +272,35 @@ export default function AdminGroupsPage() {
             </div>
           </section>
         )}
+        {/* Activate DRAFT Group Confirmation */}
+        <ConfirmDialog
+          open={Boolean(activateTarget)}
+          onClose={() => {
+            if (activateMutation.isPending) return;
+            setActivateTarget(null);
+            setActivationError(null);
+          }}
+          onConfirm={() => {
+            if (!activateTarget || activateMutation.isPending) return;
+            setActivationError(null);
+            activateMutation.mutate(activateTarget.id);
+          }}
+          title={t("adminOps.groupDetail.activateTitle")}
+          description={t("adminOps.groupDetail.activateDescription")}
+          details={activateTarget ? buildGroupActivationDetails(activateTarget, t) : undefined}
+          confirmLabel={t("adminOps.groups.activateGroup")}
+          loading={activateMutation.isPending}
+        >
+          {activationError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-200 dark:border-red-900 bg-red-50/80 dark:bg-red-950/30 p-3 text-xs text-red-700 dark:text-red-300 flex items-start gap-2"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-[#DC2626]" />
+              <span>{activationError}</span>
+            </div>
+          )}
+        </ConfirmDialog>
       </div>
     </AdminShell>
   );

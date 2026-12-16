@@ -29,6 +29,7 @@ import {
   Landmark,
 } from "lucide-react";
 import { BrandLogo, DemoBanner, LanguageSwitcher, ThemeSwitcher } from "@/components/common/CommonUi";
+import { AppBreadcrumb } from "@/components/navigation/AppBreadcrumb";
 import { useAppPreferences } from "@/i18n/I18nContext";
 import { useAuth } from "@/providers/auth-provider";
 import { cn } from "@/lib/utils";
@@ -93,13 +94,16 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
 
 export function AdminShell({
   title,
-  breadcrumbs,
+  breadcrumbLabel,
+  breadcrumbs: _breadcrumbs,
   children,
 }: {
   title: string;
+  breadcrumbLabel?: string;
   breadcrumbs?: { label: string; href?: string }[];
   children: React.ReactNode;
 }) {
+  void _breadcrumbs;
   const pathname = usePathname();
   const router = useRouter();
   const { t } = useAppPreferences();
@@ -259,29 +263,8 @@ export function AdminShell({
                 >
                   <Menu className="h-5 w-5" />
                 </button>
-                <div className="min-w-0">
-                  {breadcrumbs && breadcrumbs.length > 0 && (
-                    <nav
-                      aria-label={t("shared.shell.breadcrumb")}
-                      className="hidden sm:flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]"
-                    >
-                      {breadcrumbs.map((b, idx) => (
-                        <React.Fragment key={`${b.label}-${idx}`}>
-                          {idx > 0 && <span>/</span>}
-                          {b.href ? (
-                            <Link href={b.href} className="hover:text-[var(--text-primary)]">
-                              {b.label}
-                            </Link>
-                          ) : (
-                            <span>{b.label}</span>
-                          )}
-                        </React.Fragment>
-                      ))}
-                    </nav>
-                  )}
-                  <h1 className="truncate text-base sm:text-lg font-bold text-[var(--text-primary)]">
-                    {title}
-                  </h1>
+                <div className="min-w-0 lg:hidden">
+                  <BrandLogo compact />
                 </div>
               </div>
 
@@ -357,7 +340,15 @@ export function AdminShell({
             </div>
           </header>
 
-          <main className="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto">{children}</main>
+          <main className="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto min-w-0">
+            <div className="mb-5 space-y-1.5 min-w-0">
+              <AppBreadcrumb dynamicLabel={breadcrumbLabel} className="no-print" />
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--text-primary)] break-words">
+                {title}
+              </h1>
+            </div>
+            {children}
+          </main>
         </div>
       </div>
     </div>

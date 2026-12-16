@@ -12,7 +12,7 @@ import { memberFormSchema } from "@/lib/validators/schemas";
 import { membersService } from "@/services/members.service";
 import { getErrorMessage } from "@/services/api-client";
 import { getTodayIstDate, normalizeIndianPhoneToE164 } from "@/lib/format";
-import { queryKeys } from "@/hooks/queries/query-keys";
+import { completeMemberCreation } from "@/lib/creation-navigation";
 import { useAppPreferences } from "@/i18n/I18nContext";
 import type { z } from "zod";
 
@@ -59,24 +59,19 @@ export default function AddMemberPage() {
         password: values.enableLogin && values.password ? values.password : undefined,
       });
     },
-    onSuccess: (created) => {
-      toast.success(t("adminCore.members.form.created", { code: created.memberCode, name: created.name }));
-      void queryClient.invalidateQueries({ queryKey: queryKeys.members.all });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.users.all });
-      router.push(`/admin/members/${created.id}`);
+    onSuccess: () => {
+      void completeMemberCreation({
+        queryClient,
+        router,
+        onSuccessToast: (msg) => toast.success(msg),
+        message: t("adminCore.members.form.created"),
+      });
     },
     onError: (err) => toast.error(getErrorMessage(err, t("adminCore.members.form.createFailed"))),
   });
 
   return (
-    <AdminShell
-      title={t("pages.addMember")}
-      breadcrumbs={[
-        { label: t("nav.dashboard"), href: "/admin/dashboard" },
-        { label: t("nav.members"), href: "/admin/members" },
-        { label: t("pages.addMember") },
-      ]}
-    >
+    <AdminShell title={t("pages.addMember")}>
       <div className="max-w-2xl">
         <Card>
           <CardContent>
@@ -84,7 +79,10 @@ export default function AddMemberPage() {
               {t("adminCore.members.form.privacy")}
             </div>
             <form
-              onSubmit={handleSubmit((vals) => createMutation.mutate(vals))}
+              onSubmit={handleSubmit((vals) => {
+                if (createMutation.isPending) return;
+                createMutation.mutate(vals);
+              })}
               className="space-y-4"
             >
               <div className="grid gap-4 sm:grid-cols-2">

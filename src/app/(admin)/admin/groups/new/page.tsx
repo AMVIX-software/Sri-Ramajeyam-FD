@@ -13,7 +13,7 @@ import { Button, Card, CardContent, CardHeader, CardTitle, Input, Label, Textare
 import { createRegularGroupSchema } from "@/lib/validators/schemas";
 import { groupsService } from "@/services/groups.service";
 import { getErrorMessage } from "@/services/api-client";
-import { queryKeys } from "@/hooks/queries/query-keys";
+import { completeGroupCreation } from "@/lib/creation-navigation";
 import { useAppPreferences } from "@/i18n/I18nContext";
 import { formatDateDDMMYYYY, formatPaiseToINR, rupeesToPaise } from "@/lib/format";
 import type { SchedulePreviewView } from "@/types/backend";
@@ -101,23 +101,19 @@ export default function CreateGroupPage() {
         dueDay: Number(v.dueDay),
       });
     },
-    onSuccess: (created) => {
-      toast.success(t("adminOps.groupNew.created", { code: created.groupCode }));
-      void queryClient.invalidateQueries({ queryKey: queryKeys.groups.all });
-      router.push(`/admin/groups/${created.id}`);
+    onSuccess: () => {
+      void completeGroupCreation({
+        queryClient,
+        router,
+        onSuccessToast: (msg) => toast.success(msg),
+        message: t("adminOps.groupNew.created"),
+      });
     },
     onError: (err) => toast.error(getErrorMessage(err)),
   });
 
   return (
-    <AdminShell
-      title={t("adminOps.groupNew.title")}
-      breadcrumbs={[
-        { label: t("nav.dashboard"), href: "/admin/dashboard" },
-        { label: t("nav.groups"), href: "/admin/groups" },
-        { label: t("adminOps.groupNew.breadcrumb") },
-      ]}
-    >
+    <AdminShell title={t("adminOps.groupNew.title")}>
       <div className="space-y-4">
         <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 dark:bg-emerald-950/30 dark:border-emerald-900 p-3 text-xs text-[#14532D] dark:text-emerald-200 flex flex-wrap items-center justify-between gap-2">
           <span>
@@ -136,7 +132,10 @@ export default function CreateGroupPage() {
               </CardHeader>
               <CardContent>
                 <form
-                  onSubmit={handleSubmit((vals) => createMutation.mutate(vals))}
+                  onSubmit={handleSubmit((vals) => {
+                    if (createMutation.isPending) return;
+                    createMutation.mutate(vals);
+                  })}
                   className="space-y-4"
                 >
                   <div className="grid gap-4 sm:grid-cols-2">

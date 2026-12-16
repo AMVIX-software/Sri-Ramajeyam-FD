@@ -21,6 +21,7 @@ import { fundChitService } from "@/services/fund-chit.service";
 import { reportsService } from "@/services/reports.service";
 import { getErrorMessage } from "@/services/api-client";
 import { queryKeys } from "@/hooks/queries/query-keys";
+import { canActivateFundChitTerm } from "@/lib/group-activation";
 import { useAppPreferences } from "@/i18n/I18nContext";
 import {
   formatBpsToPercent,
@@ -76,6 +77,7 @@ export function FundChitGroupsTermsPanel({
     mode: "activate" | "mature" | "close";
     term: SafeFundChitTerm;
   } | null>(null);
+  const [lifecycleError, setLifecycleError] = useState<string | null>(null);
 
   const termsQuery = useQuery({
     queryKey: queryKeys.fundChit.terms(selectedGroupId),
@@ -194,9 +196,14 @@ export function FundChitGroupsTermsPanel({
         }),
       );
       setConfirmAction(null);
+      setLifecycleError(null);
       invalidate();
     },
-    onError: (err) => toast.error(getErrorMessage(err)),
+    onError: (err) => {
+      const msg = getErrorMessage(err);
+      setLifecycleError(msg);
+      toast.error(msg);
+    },
   });
 
   const exportTermStatement = async () => {
@@ -266,6 +273,77 @@ export function FundChitGroupsTermsPanel({
         </div>
       </div>
 
+      {terms.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              {t("fundChitAdmin.groupsTerms.termsListHeading", { count: terms.length })}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="divide-y divide-[var(--border-soft)] p-0">
+            {terms.map((term) => {
+              const isSelected = activeTerm?.id === term.id;
+              return (
+                <div
+                  key={term.id}
+                  className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onSelectTerm(term.id)}
+                        className="font-mono font-semibold text-[#166534] hover:underline cursor-pointer"
+                      >
+                        {term.termCode}
+                      </button>
+                      <span className="text-[var(--text-secondary)]">
+                        {t("fundChitAdmin.groupsTerms.termNumber", { number: term.termNumber })}
+                      </span>
+                      <StatusBadge status={term.collectionSchedule} />
+                      <StatusBadge status={term.status} />
+                      {isSelected && (
+                        <span className="rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-[#166534] dark:text-emerald-300 px-2 py-0.5 text-[10px] font-semibold">
+                          {t("common.view")}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[var(--text-secondary)]">
+                      {t("fundChitAdmin.groupsTerms.cyclesLabel")} <strong>{term.durationCycles}</strong> •{" "}
+                      {t("fundChitAdmin.groupsTerms.startLabel", {
+                        date: formatDateDDMMYYYY(term.startDate),
+                      })}{" "}
+                      •{" "}
+                      {t("fundChitAdmin.groupsTerms.savingsRateLabel", {
+                        rate: formatBpsToPercent(term.savingsInterestRateBps),
+                      })}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button size="sm" variant="outline" onClick={() => onSelectTerm(term.id)}>
+                      {t("common.view")}
+                    </Button>
+                    {canActivateFundChitTerm(term.status) && (
+                      <Button
+                        size="sm"
+                        disabled={lifecycleMut.isPending}
+                        onClick={() => {
+                          setLifecycleError(null);
+                          setConfirmAction({ mode: "activate", term });
+                        }}
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />{" "}
+                        {t("fundChitAdmin.groupsTerms.activateTerm")}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+      )}
+
       {activeTerm && (
         <>
           <Card>
@@ -310,10 +388,14 @@ export function FundChitGroupsTermsPanel({
                       <Calendar className="h-3.5 w-3.5" /> {t("fundChitAdmin.groupsTerms.generateCalendar")}
                     </Button>
                   )}
-                  {activeTerm.status === "DRAFT" && (
+                  {canActivateFundChitTerm(activeTerm.status) && (
                     <Button
                       size="sm"
-                      onClick={() => setConfirmAction({ mode: "activate", term: activeTerm })}
+                      disabled={lifecycleMut.isPending}
+                      onClick={() => {
+                        setLifecycleError(null);
+                        setConfirmAction({ mode: "activate", term: activeTerm });
+                      }}
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" /> {t("fundChitAdmin.groupsTerms.activateTerm")}
                     </Button>
@@ -469,6 +551,7 @@ export function FundChitGroupsTermsPanel({
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            if (createGroupMut.isPending) return;
             createGroupMut.mutate();
           }}
           className="space-y-3"
@@ -526,6 +609,7 @@ export function FundChitGroupsTermsPanel({
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            if (saveTermMut.isPending) return;
             saveTermMut.mutate();
           }}
           className="space-y-3"
@@ -680,8 +764,16 @@ export function FundChitGroupsTermsPanel({
 
       <ConfirmDialog
         open={Boolean(confirmAction)}
-        onClose={() => setConfirmAction(null)}
-        onConfirm={() => lifecycleMut.mutate()}
+        onClose={() => {
+          if (lifecycleMut.isPending) return;
+          setConfirmAction(null);
+          setLifecycleError(null);
+        }}
+        onConfirm={() => {
+          if (!confirmAction || lifecycleMut.isPending) return;
+          setLifecycleError(null);
+          lifecycleMut.mutate();
+        }}
         title={
           confirmAction?.mode === "activate"
             ? t("fundChitAdmin.groupsTerms.activateTitle")
@@ -689,10 +781,49 @@ export function FundChitGroupsTermsPanel({
               ? t("fundChitAdmin.groupsTerms.matureTitle")
               : t("fundChitAdmin.groupsTerms.closeTitle")
         }
-        description={t("fundChitAdmin.groupsTerms.transitionDescription")}
-        confirmLabel={t("fundChitAdmin.groupsTerms.confirmTransition")}
+        description={
+          confirmAction?.mode === "activate"
+            ? t("fundChitAdmin.groupsTerms.activateDescription")
+            : t("fundChitAdmin.groupsTerms.transitionDescription")
+        }
+        details={
+          confirmAction
+            ? [
+                {
+                  label: t("fundChitAdmin.groupsTerms.termLabel"),
+                  value: `${confirmAction.term.termCode} (${t("fundChitAdmin.groupsTerms.termNumber", { number: confirmAction.term.termNumber })})`,
+                },
+                {
+                  label: t("fundChitAdmin.groupsTerms.scheduleLabel"),
+                  value: statusLabel(confirmAction.term.collectionSchedule),
+                },
+                {
+                  label: t("fundChitAdmin.groupsTerms.durationCycles"),
+                  value: String(confirmAction.term.durationCycles),
+                },
+                {
+                  label: t("fundChitAdmin.groupsTerms.startDateIst"),
+                  value: formatDateDDMMYYYY(confirmAction.term.startDate),
+                },
+              ]
+            : undefined
+        }
+        confirmLabel={
+          confirmAction?.mode === "activate"
+            ? t("fundChitAdmin.groupsTerms.activateTerm")
+            : t("fundChitAdmin.groupsTerms.confirmTransition")
+        }
         loading={lifecycleMut.isPending}
-      />
+      >
+        {lifecycleError && (
+          <div
+            role="alert"
+            className="rounded-xl border border-red-200 dark:border-red-900 bg-red-50/80 dark:bg-red-950/30 p-3 text-xs text-red-700 dark:text-red-300"
+          >
+            {lifecycleError}
+          </div>
+        )}
+      </ConfirmDialog>
     </div>
   );
 }

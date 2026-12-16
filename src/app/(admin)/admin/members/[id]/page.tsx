@@ -202,11 +202,7 @@ export default function AdminMemberDetailsPage() {
   return (
     <AdminShell
       title={`${member.name} (${member.memberCode})`}
-      breadcrumbs={[
-        { label: t("nav.dashboard"), href: "/admin/dashboard" },
-        { label: t("nav.members"), href: "/admin/members" },
-        { label: member.memberCode },
-      ]}
+      breadcrumbLabel={member.name}
     >
       <div className="space-y-5">
         <Card>

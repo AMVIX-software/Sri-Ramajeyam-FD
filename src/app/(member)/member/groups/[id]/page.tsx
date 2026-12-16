@@ -183,7 +183,10 @@ export default function MemberGroupDetailPage() {
   const payments = paymentsQuery.data?.data ?? [];
 
   return (
-    <MemberShell title={grp?.name ?? t("memberPages.groupDetail.scheduleTitle")}>
+    <MemberShell
+      title={grp?.name ?? t("memberPages.groupDetail.scheduleTitle")}
+      breadcrumbLabel={grp?.name}
+    >
       <div className="space-y-5">
         {/* Group Header Summary */}
         <Card>
