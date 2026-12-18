@@ -51,8 +51,12 @@ jest.mock("next/link", () => ({
   }) => React.createElement("a", { href, ...rest }, children),
 }));
 
-jest.mock("sonner", () => ({
+jest.mock("@/lib/toast", () => ({
   toast: {
+    success: (...args: unknown[]) => mockToastSuccess(...args),
+    error: (...args: unknown[]) => mockToastError(...args),
+  },
+  appToast: {
     success: (...args: unknown[]) => mockToastSuccess(...args),
     error: (...args: unknown[]) => mockToastError(...args),
   },

@@ -16,6 +16,25 @@ function resolveApiOrigin(): string | null {
   }
 }
 
+function resolveSocketOrigins(): string[] {
+  if (process.env.NEXT_PUBLIC_SOCKET_ENABLED !== "true") {
+    return [];
+  }
+  const raw = process.env.NEXT_PUBLIC_SOCKET_URL?.trim();
+  if (!raw) return [];
+  try {
+    const url = new URL(raw);
+    if (isProduction && url.protocol !== "https:") {
+      throw new Error("NEXT_PUBLIC_SOCKET_URL must use https:// in production builds.");
+    }
+    const wsProtocol = url.protocol === "https:" ? "wss:" : "ws:";
+    return [url.origin, `${wsProtocol}//${url.host}`];
+  } catch (err) {
+    if (isProduction) throw err;
+    return [];
+  }
+}
+
 /**
  * Optional same-origin API proxy for hosted staging (frontend and backend on different
  * provider domains). When BACKEND_PROXY_ORIGIN is set (server-side only, e.g.
@@ -48,6 +67,7 @@ function resolveProxyOrigin(): string | null {
  */
 function buildContentSecurityPolicy(): string {
   const apiOrigin = resolveApiOrigin();
+  const socketOrigins = resolveSocketOrigins();
   const directives: Record<string, string[]> = {
     "default-src": ["'self'"],
     "script-src": ["'self'", "'unsafe-inline'", ...(isProduction ? [] : ["'unsafe-eval'"])],
@@ -57,6 +77,7 @@ function buildContentSecurityPolicy(): string {
     "connect-src": [
       "'self'",
       ...(apiOrigin ? [apiOrigin] : []),
+      ...socketOrigins,
       ...(isProduction ? [] : ["ws:", "wss:"]),
     ],
     "frame-src": ["'self'", "blob:"],

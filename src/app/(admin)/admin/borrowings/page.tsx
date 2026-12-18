@@ -1,12 +1,15 @@
 "use client";
 
-import React, { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import React, { Suspense, useMemo, useState } from "react";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ColumnDef } from "@tanstack/react-table";
+import { toast } from "@/lib/toast";
 import { Landmark, Plus, ArrowLeftRight, DollarSign, ShieldAlert } from "lucide-react";
 import { AdminShell } from "@/components/layouts/AdminShell";
 import { ConfirmDialog, EmptyState, ErrorState, LoadingState } from "@/components/common/CommonUi";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { DataTable, DataTableColumnHeader, DataTablePagination } from "@/components/tables";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Button,
   Card,
@@ -28,6 +31,7 @@ import { groupsService } from "@/services/groups.service";
 import { reportsService } from "@/services/reports.service";
 import { getErrorMessage } from "@/services/api-client";
 import { queryKeys } from "@/hooks/queries/query-keys";
+import { useUrlTabs } from "@/hooks/useUrlTabs";
 import {
   formatBpsToPercent,
   formatDateDDMMYYYY,
@@ -37,19 +41,35 @@ import {
   rupeesToPaise,
   triggerBlobDownload,
 } from "@/lib/format";
+import { buildServerPagination } from "@/lib/table-utils";
 import { useAppPreferences } from "@/i18n/I18nContext";
-import { cn } from "@/lib/utils";
 import type {
   BackendPaymentMethod,
   BorrowingDetailsView,
   BorrowingInterestType,
   FundingSourceType,
+  SafeFundingSource,
+  SafeInterestObligation,
 } from "@/types/backend";
 
-export default function AdminBorrowingsPage() {
+const BORROWING_TABS = ["agreements", "sources", "interest", "intergroup"] as const;
+type BorrowingTab = (typeof BORROWING_TABS)[number];
+
+function AdminBorrowingsContent() {
   const { t, hasKey } = useAppPreferences();
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<"agreements" | "sources" | "interest" | "intergroup">("agreements");
+  const { activeTab: tab, setActiveTab: setTab } = useUrlTabs<BorrowingTab>({
+    allowedTabs: BORROWING_TABS,
+    defaultTab: "agreements",
+  });
+  const [agreementsPage, setAgreementsPage] = useState(1);
+  const [agreementsLimit, setAgreementsLimit] = useState(20);
+  const [sourcesPage, setSourcesPage] = useState(1);
+  const [sourcesLimit, setSourcesLimit] = useState(20);
+  const [interestPage, setInterestPage] = useState(1);
+  const [interestLimit, setInterestLimit] = useState(20);
+  const [interGroupPage, setInterGroupPage] = useState(1);
+  const [interGroupLimit, setInterGroupLimit] = useState(20);
 
   // Funding Source Create
   const [fsOpen, setFsOpen] = useState(false);
@@ -102,26 +122,30 @@ export default function AdminBorrowingsPage() {
   });
 
   const sourcesQuery = useQuery({
-    queryKey: queryKeys.fundingSources.list({ limit: 100 }),
-    queryFn: () => fundingSourcesService.list({ limit: 100 }),
+    queryKey: queryKeys.fundingSources.list({ page: sourcesPage, limit: sourcesLimit }),
+    queryFn: () => fundingSourcesService.list({ page: sourcesPage, limit: sourcesLimit }),
+    placeholderData: keepPreviousData,
   });
 
   const borrowingsQuery = useQuery({
-    queryKey: queryKeys.borrowings.list({ limit: 50 }),
-    queryFn: () => borrowingsService.list({ limit: 50 }),
+    queryKey: queryKeys.borrowings.list({ page: agreementsPage, limit: agreementsLimit }),
+    queryFn: () => borrowingsService.list({ page: agreementsPage, limit: agreementsLimit }),
+    placeholderData: keepPreviousData,
   });
 
   const interestQuery = useQuery({
-    queryKey: queryKeys.borrowingInterest.list({ limit: 50 }),
-    queryFn: () => borrowingInterestService.list({ limit: 50 }),
+    queryKey: queryKeys.borrowingInterest.list({ page: interestPage, limit: interestLimit }),
+    queryFn: () => borrowingInterestService.list({ page: interestPage, limit: interestLimit }),
     enabled: tab === "interest",
+    placeholderData: keepPreviousData,
   });
 
   const interGroupQuery = useQuery({
-    queryKey: queryKeys.interGroupFunding.list({ limit: 50 }),
-    queryFn: () => interGroupFundingService.list({ limit: 50 }),
+    queryKey: queryKeys.interGroupFunding.list({ page: interGroupPage, limit: interGroupLimit }),
+    queryFn: () => interGroupFundingService.list({ page: interGroupPage, limit: interGroupLimit }),
     enabled: tab === "intergroup",
     retry: false,
+    placeholderData: keepPreviousData,
   });
 
   const invalidateAll = () => {
@@ -318,6 +342,261 @@ export default function AdminBorrowingsPage() {
     }
   };
 
+  const sourceColumns = useMemo<ColumnDef<SafeFundingSource, unknown>[]>(
+    () => [
+      {
+        accessorKey: "name",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("adminFinance.borrowings.colCodeName")} />
+        ),
+        cell: ({ row }) => (
+          <div>
+            <span className="font-mono text-xs text-[#166534] block">
+              {row.original.fundingSourceCode}
+            </span>
+            <span className="font-semibold">{row.original.name}</span>
+          </div>
+        ),
+      },
+      {
+        accessorKey: "sourceType",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("adminFinance.borrowings.colType")} />
+        ),
+        cell: ({ row }) => (
+          <span className="text-xs">
+            {hasKey(`adminFinance.borrowings.sourceTypes.${row.original.sourceType}`)
+              ? t(`adminFinance.borrowings.sourceTypes.${row.original.sourceType}`)
+              : row.original.sourceType}
+          </span>
+        ),
+      },
+      {
+        id: "contact",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("adminFinance.borrowings.colContact")} />
+        ),
+        cell: ({ row }) => (
+          <span className="text-xs">{row.original.phoneNumber ?? row.original.email ?? "—"}</span>
+        ),
+      },
+      {
+        accessorKey: "outstandingPrincipalPaise",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t("adminFinance.borrowings.outstandingPrincipalShort")}
+          />
+        ),
+        cell: ({ row }) => (
+          <span className="font-bold tabular-nums">
+            {formatPaiseToINR(row.original.outstandingPrincipalPaise)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "outstandingInterestPaise",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t("adminFinance.borrowings.colOutstandingInterest")}
+          />
+        ),
+        cell: ({ row }) => (
+          <span className="tabular-nums text-[#D97706]">
+            {formatPaiseToINR(row.original.outstandingInterestPaise)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "status",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("common.status")} />
+        ),
+        cell: ({ row }) => <StatusBadge status={row.original.status} />,
+      },
+    ],
+    [hasKey, t],
+  );
+
+  const interestColumns = useMemo<ColumnDef<SafeInterestObligation, unknown>[]>(
+    () => [
+      {
+        accessorKey: "interestDueCode",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("adminFinance.borrowings.colCodePeriod")} />
+        ),
+        cell: ({ row }) => (
+          <span className="font-mono">
+            {row.original.interestDueCode} ({row.original.interestPeriod})
+          </span>
+        ),
+      },
+      {
+        accessorKey: "dueDate",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("adminFinance.borrowings.colDueDate")} />
+        ),
+        cell: ({ row }) => (
+          <span className="tabular-nums">{formatDateDDMMYYYY(row.original.dueDate)}</span>
+        ),
+      },
+      {
+        accessorKey: "openingPrincipalPaise",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t("adminFinance.borrowings.colOpeningPrincipal")}
+          />
+        ),
+        cell: ({ row }) => (
+          <span className="tabular-nums">
+            {formatPaiseToINR(row.original.openingPrincipalPaise)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "interestDuePaise",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t("adminFinance.borrowings.colInterestDue")}
+          />
+        ),
+        cell: ({ row }) => (
+          <span className="tabular-nums">{formatPaiseToINR(row.original.interestDuePaise)}</span>
+        ),
+      },
+      {
+        accessorKey: "interestOutstandingPaise",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t("adminFinance.borrowings.colOutstanding")}
+          />
+        ),
+        cell: ({ row }) => (
+          <span className="font-bold tabular-nums text-[#DC2626]">
+            {formatPaiseToINR(row.original.interestOutstandingPaise)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "status",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("common.status")} />
+        ),
+        cell: ({ row }) => (
+          <StatusBadge status={row.original.isOverdue ? "OVERDUE" : row.original.status} />
+        ),
+      },
+      {
+        id: "actions",
+        enableSorting: false,
+        header: () => <span className="block text-right">{t("common.actions")}</span>,
+        cell: ({ row }) => {
+          const io = row.original;
+          if (io.interestOutstandingPaise <= 0) return null;
+          return (
+            <div className="text-right">
+              <Button
+                size="sm"
+                onClick={() => {
+                  const bor = (borrowingsQuery.data?.data ?? []).find(
+                    (x) => x.id === io.borrowingId,
+                  );
+                  if (!bor) return;
+                  setPayIntBorrowing(bor);
+                  setPayIntDueId(io.id);
+                  setPayIntAmt(String(io.interestOutstandingPaise / 100));
+                  setPayIntDate(getTodayIstDate());
+                  setPayIntKey(generateIdempotencyKey("intpay"));
+                }}
+              >
+                {t("adminFinance.borrowings.payInterest")}
+              </Button>
+            </div>
+          );
+        },
+      },
+    ],
+    [borrowingsQuery.data?.data, t],
+  );
+
+  const interGroupColumns = useMemo<ColumnDef<BorrowingDetailsView, unknown>[]>(
+    () => [
+      {
+        accessorKey: "borrowingCode",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("adminFinance.borrowings.agreement")} />
+        ),
+        cell: ({ row }) => (
+          <span className="font-mono font-semibold text-[#166534]">
+            {row.original.borrowingCode}
+          </span>
+        ),
+      },
+      {
+        id: "lender",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("adminFinance.borrowings.lenderLabel")} />
+        ),
+        cell: ({ row }) => (
+          <span>{row.original.lendingGroupSummary?.name ?? row.original.lendingGroupId ?? "—"}</span>
+        ),
+      },
+      {
+        id: "borrower",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t("adminFinance.borrowings.borrowerLabel")}
+          />
+        ),
+        cell: ({ row }) => (
+          <span>{row.original.borrowingGroupSummary?.name ?? row.original.borrowingGroupId}</span>
+        ),
+      },
+      {
+        accessorKey: "approvedPrincipalPaise",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("common.amount")} />
+        ),
+        cell: ({ row }) => (
+          <span className="font-bold tabular-nums">
+            {formatPaiseToINR(row.original.totalReceivedPrincipalPaise)} /{" "}
+            {formatPaiseToINR(row.original.approvedPrincipalPaise)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "agreementStatus",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("common.status")} />
+        ),
+        cell: ({ row }) => <StatusBadge status={row.original.agreementStatus} />,
+      },
+    ],
+    [t],
+  );
+
   return (
     <AdminShell
       title={t("adminFinance.borrowings.pageTitle")}
@@ -327,59 +606,52 @@ export default function AdminBorrowingsPage() {
       ]}
     >
       <div className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-2">
-            {(
-              [
-                { id: "agreements", label: t("adminFinance.borrowings.tabAgreements") },
-                { id: "sources", label: t("adminFinance.borrowings.tabSources") },
-                { id: "interest", label: t("adminFinance.borrowings.tabInterest") },
-                { id: "intergroup", label: t("adminFinance.borrowings.tabInterGroup") },
-              ] as const
-            ).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id)}
-                className={cn(
-                  "px-4 py-2 rounded-xl text-xs font-medium cursor-pointer transition-colors",
-                  tab === item.id
-                    ? "bg-[#166534] text-white"
-                    : "border border-[var(--border-soft)] bg-[var(--surface)] text-[var(--text-secondary)]",
-                )}
-              >
-                {item.label}
-              </button>
-            ))}
+        <Tabs value={tab} onValueChange={(nextTab) => setTab(nextTab as BorrowingTab)}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <TabsList ariaLabel={t("nav.borrowings")} className="flex-1 min-w-0">
+              <TabsTrigger value="agreements">
+                {t("adminFinance.borrowings.tabAgreements")}
+              </TabsTrigger>
+              <TabsTrigger value="sources">
+                {t("adminFinance.borrowings.tabSources")}
+              </TabsTrigger>
+              <TabsTrigger value="interest">
+                {t("adminFinance.borrowings.tabInterest")}
+              </TabsTrigger>
+              <TabsTrigger value="intergroup">
+                {t("adminFinance.borrowings.tabInterGroup")}
+              </TabsTrigger>
+            </TabsList>
+
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={() => void exportBorrowingReport()}>
+                {t("adminFinance.borrowings.exportExcel")}
+              </Button>
+              {tab === "sources" ? (
+                <Button size="sm" onClick={() => setFsOpen(true)}>
+                  <Plus className="h-4 w-4" /> {t("adminFinance.borrowings.addSource")}
+                </Button>
+              ) : tab === "intergroup" ? (
+                <Button size="sm" onClick={() => setIgOpen(true)}>
+                  <Plus className="h-4 w-4" /> {t("adminFinance.borrowings.newTransfer")}
+                </Button>
+              ) : tab === "interest" ? (
+                <Button
+                  size="sm"
+                  disabled={generateInterestMutation.isPending}
+                  onClick={() => generateInterestMutation.mutate()}
+                >
+                  {t("adminFinance.borrowings.generateInterest")}
+                </Button>
+              ) : (
+                <Button size="sm" onClick={() => setBorOpen(true)}>
+                  <Plus className="h-4 w-4" /> {t("adminFinance.borrowings.newAgreement")}
+                </Button>
+              )}
+            </div>
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" onClick={() => void exportBorrowingReport()}>
-              {t("adminFinance.borrowings.exportExcel")}
-            </Button>
-            {tab === "sources" ? (
-              <Button size="sm" onClick={() => setFsOpen(true)}>
-                <Plus className="h-4 w-4" /> {t("adminFinance.borrowings.addSource")}
-              </Button>
-            ) : tab === "intergroup" ? (
-              <Button size="sm" onClick={() => setIgOpen(true)}>
-                <Plus className="h-4 w-4" /> {t("adminFinance.borrowings.newTransfer")}
-              </Button>
-            ) : tab === "interest" ? (
-              <Button
-                size="sm"
-                disabled={generateInterestMutation.isPending}
-                onClick={() => generateInterestMutation.mutate()}
-              >
-                {t("adminFinance.borrowings.generateInterest")}
-              </Button>
-            ) : (
-              <Button size="sm" onClick={() => setBorOpen(true)}>
-                <Plus className="h-4 w-4" /> {t("adminFinance.borrowings.newAgreement")}
-              </Button>
-            )}
-          </div>
-        </div>
+          <TabsContent value={tab} className="space-y-4">
 
         {/* Agreements Tab */}
         {tab === "agreements" && (
@@ -515,6 +787,22 @@ export default function AdminBorrowingsPage() {
                     </CardContent>
                   </Card>
                 ))}
+                {borrowingsQuery.data?.meta && (
+                  <Card>
+                    <DataTablePagination
+                      page={borrowingsQuery.data.meta.page}
+                      limit={borrowingsQuery.data.meta.limit}
+                      total={borrowingsQuery.data.meta.total}
+                      totalPages={borrowingsQuery.data.meta.totalPages}
+                      onPageChange={setAgreementsPage}
+                      onPageSizeChange={(nextLimit) => {
+                        setAgreementsLimit(nextLimit);
+                        setAgreementsPage(1);
+                      }}
+                      disabled={borrowingsQuery.isFetching}
+                    />
+                  </Card>
+                )}
               </div>
             )}
           </>
@@ -526,52 +814,47 @@ export default function AdminBorrowingsPage() {
             <CardHeader>
               <CardTitle>{t("adminFinance.borrowings.sourcesTitle")}</CardTitle>
             </CardHeader>
-            <CardContent className="p-0 overflow-x-auto">
-              {sourcesQuery.isLoading ? (
-                <LoadingState rows={4} />
-              ) : (sourcesQuery.data?.data ?? []).length === 0 ? (
-                <div className="p-6 text-xs text-[var(--text-secondary)]">
-                  {t("adminFinance.borrowings.noSources")}
-                </div>
-              ) : (
-                <table className="w-full text-left text-xs sm:text-sm">
-                  <thead>
-                    <tr className="border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
-                      <th className="px-4 py-3">{t("adminFinance.borrowings.colCodeName")}</th>
-                      <th className="px-4 py-3">{t("adminFinance.borrowings.colType")}</th>
-                      <th className="px-4 py-3">{t("adminFinance.borrowings.colContact")}</th>
-                      <th className="px-4 py-3">{t("adminFinance.borrowings.outstandingPrincipalShort")}</th>
-                      <th className="px-4 py-3">{t("adminFinance.borrowings.colOutstandingInterest")}</th>
-                      <th className="px-4 py-3">{t("common.status")}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border-soft)]">
-                    {(sourcesQuery.data?.data ?? []).map((fs) => (
-                      <tr key={fs.id}>
-                        <td className="px-4 py-3">
-                          <span className="font-mono text-xs text-[#166534] block">
-                            {fs.fundingSourceCode}
-                          </span>
-                          <span className="font-semibold">{fs.name}</span>
-                        </td>
-                        <td className="px-4 py-3 text-xs">
-                          {hasKey(`adminFinance.borrowings.sourceTypes.${fs.sourceType}`) ? t(`adminFinance.borrowings.sourceTypes.${fs.sourceType}`) : fs.sourceType}
-                        </td>
-                        <td className="px-4 py-3 text-xs">{fs.phoneNumber ?? fs.email ?? "—"}</td>
-                        <td className="px-4 py-3 font-bold tabular-nums">
-                          {formatPaiseToINR(fs.outstandingPrincipalPaise)}
-                        </td>
-                        <td className="px-4 py-3 tabular-nums text-[#D97706]">
-                          {formatPaiseToINR(fs.outstandingInterestPaise)}
-                        </td>
-                        <td className="px-4 py-3">
-                          <StatusBadge status={fs.status} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+            <CardContent className="p-0">
+              <DataTable
+                columns={sourceColumns}
+                data={sourcesQuery.data?.data ?? []}
+                getRowId={(fs) => fs.id}
+                manualSorting
+                pagination={buildServerPagination(
+                  sourcesQuery.data?.meta,
+                  sourcesPage,
+                  sourcesLimit,
+                  setSourcesPage,
+                  (nextLimit) => {
+                    setSourcesLimit(nextLimit);
+                    setSourcesPage(1);
+                  },
+                )}
+                isLoading={sourcesQuery.isLoading}
+                isFetching={sourcesQuery.isFetching}
+                isError={sourcesQuery.isError}
+                error={sourcesQuery.error}
+                onRetry={() => void sourcesQuery.refetch()}
+                emptyTitle={t("adminFinance.borrowings.noSources")}
+                mobileCardRender={(fs) => (
+                  <div className="space-y-1.5 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="font-mono text-[#166534]">{fs.fundingSourceCode}</span>
+                        <p className="font-semibold text-sm">{fs.name}</p>
+                        <p className="text-[var(--text-secondary)]">
+                          {fs.phoneNumber ?? fs.email ?? "—"}
+                        </p>
+                      </div>
+                      <StatusBadge status={fs.status} />
+                    </div>
+                    <div className="flex justify-between pt-1.5 border-t border-[var(--border-soft)] tabular-nums">
+                      <span>{formatPaiseToINR(fs.outstandingPrincipalPaise)}</span>
+                      <span className="text-[#D97706]">{formatPaiseToINR(fs.outstandingInterestPaise)}</span>
+                    </div>
+                  </div>
+                )}
+              />
             </CardContent>
           </Card>
         )}
@@ -582,72 +865,67 @@ export default function AdminBorrowingsPage() {
             <CardHeader>
               <CardTitle>{t("adminFinance.borrowings.interestTitle")}</CardTitle>
             </CardHeader>
-            <CardContent className="p-0 overflow-x-auto">
-              {interestQuery.isLoading ? (
-                <LoadingState rows={4} />
-              ) : interestQuery.isError ? (
-                <ErrorState error={interestQuery.error} />
-              ) : (interestQuery.data?.data ?? []).length === 0 ? (
-                <div className="p-6 text-xs text-[var(--text-secondary)]">
-                  {t("adminFinance.borrowings.noInterest")}
-                </div>
-              ) : (
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
-                      <th className="px-4 py-2.5">{t("adminFinance.borrowings.colCodePeriod")}</th>
-                      <th className="px-4 py-2.5">{t("adminFinance.borrowings.colDueDate")}</th>
-                      <th className="px-4 py-2.5">{t("adminFinance.borrowings.colOpeningPrincipal")}</th>
-                      <th className="px-4 py-2.5">{t("adminFinance.borrowings.colInterestDue")}</th>
-                      <th className="px-4 py-2.5">{t("adminFinance.borrowings.colOutstanding")}</th>
-                      <th className="px-4 py-2.5">{t("common.status")}</th>
-                      <th className="px-4 py-2.5 text-right">{t("common.actions")}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border-soft)]">
-                    {(interestQuery.data?.data ?? []).map((io) => (
-                      <tr key={io.id}>
-                        <td className="px-4 py-2.5 font-mono">
+            <CardContent className="p-0">
+              <DataTable
+                columns={interestColumns}
+                data={interestQuery.data?.data ?? []}
+                getRowId={(io) => io.id}
+                manualSorting
+                pagination={buildServerPagination(
+                  interestQuery.data?.meta,
+                  interestPage,
+                  interestLimit,
+                  setInterestPage,
+                  (nextLimit) => {
+                    setInterestLimit(nextLimit);
+                    setInterestPage(1);
+                  },
+                )}
+                isLoading={interestQuery.isLoading}
+                isFetching={interestQuery.isFetching}
+                isError={interestQuery.isError}
+                error={interestQuery.error}
+                onRetry={() => void interestQuery.refetch()}
+                emptyTitle={t("adminFinance.borrowings.noInterest")}
+                mobileCardRender={(io) => (
+                  <div className="space-y-2 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="font-mono font-semibold">
                           {io.interestDueCode} ({io.interestPeriod})
-                        </td>
-                        <td className="px-4 py-2.5 tabular-nums">{formatDateDDMMYYYY(io.dueDate)}</td>
-                        <td className="px-4 py-2.5 tabular-nums">
-                          {formatPaiseToINR(io.openingPrincipalPaise)}
-                        </td>
-                        <td className="px-4 py-2.5 tabular-nums">
-                          {formatPaiseToINR(io.interestDuePaise)}
-                        </td>
-                        <td className="px-4 py-2.5 font-bold tabular-nums text-[#DC2626]">
-                          {formatPaiseToINR(io.interestOutstandingPaise)}
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <StatusBadge status={io.isOverdue ? "OVERDUE" : io.status} />
-                        </td>
-                        <td className="px-4 py-2.5 text-right">
-                          {io.interestOutstandingPaise > 0 && (
-                            <Button
-                              size="sm"
-                              onClick={() => {
-                                const bor = (borrowingsQuery.data?.data ?? []).find(
-                                  (x) => x.id === io.borrowingId,
-                                );
-                                if (!bor) return;
-                                setPayIntBorrowing(bor);
-                                setPayIntDueId(io.id);
-                                setPayIntAmt(String(io.interestOutstandingPaise / 100));
-                                setPayIntDate(getTodayIstDate());
-                                setPayIntKey(generateIdempotencyKey("intpay"));
-                              }}
-                            >
-                              {t("adminFinance.borrowings.payInterest")}
-                            </Button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+                        </span>
+                        <p className="text-[var(--text-secondary)] tabular-nums">
+                          {formatDateDDMMYYYY(io.dueDate)} • {formatPaiseToINR(io.interestDuePaise)}
+                        </p>
+                      </div>
+                      <StatusBadge status={io.isOverdue ? "OVERDUE" : io.status} />
+                    </div>
+                    <div className="flex items-center justify-between pt-1.5 border-t border-[var(--border-soft)]">
+                      <strong className="tabular-nums text-[#DC2626]">
+                        {formatPaiseToINR(io.interestOutstandingPaise)}
+                      </strong>
+                      {io.interestOutstandingPaise > 0 && (
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            const bor = (borrowingsQuery.data?.data ?? []).find(
+                              (x) => x.id === io.borrowingId,
+                            );
+                            if (!bor) return;
+                            setPayIntBorrowing(bor);
+                            setPayIntDueId(io.id);
+                            setPayIntAmt(String(io.interestOutstandingPaise / 100));
+                            setPayIntDate(getTodayIstDate());
+                            setPayIntKey(generateIdempotencyKey("intpay"));
+                          }}
+                        >
+                          {t("adminFinance.borrowings.payInterest")}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              />
             </CardContent>
           </Card>
         )}
@@ -661,48 +939,43 @@ export default function AdminBorrowingsPage() {
                 <span>{t("adminFinance.borrowings.interGroupTitle")}</span>
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="p-0">
               {interGroupQuery.isError ? (
-                <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900 flex items-start gap-2.5">
-                  <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-semibold">{t("adminFinance.borrowings.interGroupRestricted")}</p>
-                    <p className="mt-0.5">{getErrorMessage(interGroupQuery.error)}</p>
+                <div className="p-4">
+                  <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900 flex items-start gap-2.5">
+                    <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-semibold">{t("adminFinance.borrowings.interGroupRestricted")}</p>
+                      <p className="mt-0.5">{getErrorMessage(interGroupQuery.error)}</p>
+                    </div>
                   </div>
                 </div>
-              ) : interGroupQuery.isLoading ? (
-                <LoadingState rows={3} />
-              ) : (interGroupQuery.data?.data ?? []).length === 0 ? (
-                <p className="text-xs text-[var(--text-secondary)]">
-                  {t("adminFinance.borrowings.noInterGroup")}
-                </p>
               ) : (
-                (interGroupQuery.data?.data ?? []).map((ig) => (
-                  <div
-                    key={ig.id}
-                    className="rounded-xl border border-[var(--border-soft)] p-3 text-xs flex flex-wrap justify-between gap-2"
-                  >
-                    <div>
-                      <span className="font-mono font-semibold text-[#166534]">
-                        {ig.borrowingCode}
-                      </span>{" "}
-                      • {t("adminFinance.borrowings.lenderLabel")}: {ig.lendingGroupSummary?.name ?? ig.lendingGroupId} →{" "}
-                      {t("adminFinance.borrowings.borrowerLabel")}:{" "}
-                      {ig.borrowingGroupSummary?.name ?? ig.borrowingGroupId}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold tabular-nums">
-                        {formatPaiseToINR(ig.totalReceivedPrincipalPaise)} /{" "}
-                        {formatPaiseToINR(ig.approvedPrincipalPaise)}
-                      </span>
-                      <StatusBadge status={ig.agreementStatus} />
-                    </div>
-                  </div>
-                ))
+                <DataTable
+                  columns={interGroupColumns}
+                  data={interGroupQuery.data?.data ?? []}
+                  getRowId={(ig) => ig.id}
+                  manualSorting
+                  pagination={buildServerPagination(
+                    interGroupQuery.data?.meta,
+                    interGroupPage,
+                    interGroupLimit,
+                    setInterGroupPage,
+                    (nextLimit) => {
+                      setInterGroupLimit(nextLimit);
+                      setInterGroupPage(1);
+                    },
+                  )}
+                  isLoading={interGroupQuery.isLoading}
+                  isFetching={interGroupQuery.isFetching}
+                  emptyTitle={t("adminFinance.borrowings.noInterGroup")}
+                />
               )}
             </CardContent>
           </Card>
         )}
+          </TabsContent>
+        </Tabs>
       </div>
 
       {/* Add Funding Source Modal */}
@@ -1011,5 +1284,19 @@ export default function AdminBorrowingsPage() {
         </form>
       </Modal>
     </AdminShell>
+  );
+}
+
+export default function AdminBorrowingsPage() {
+  return (
+    <Suspense
+      fallback={
+        <AdminShell title="">
+          <LoadingState rows={4} />
+        </AdminShell>
+      }
+    >
+      <AdminBorrowingsContent />
+    </Suspense>
   );
 }

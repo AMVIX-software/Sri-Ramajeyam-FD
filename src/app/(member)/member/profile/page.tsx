@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { Download, KeyRound, LogOut, ShieldCheck, User } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { MemberShell } from "@/components/layouts/MemberShell";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { AccountProfileCard, PreferencesCard } from "@/components/settings/AccountSettingsCards";

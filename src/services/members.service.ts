@@ -4,8 +4,17 @@ import type {
   BackendMemberStatus,
   MemberDetailsView,
   MemberEnrollmentListItem,
+  MemberSearchPage,
   SafeMember,
 } from "@/types/backend";
+
+export interface MemberSearchQuery {
+  q?: string;
+  cursor?: string;
+  limit?: number;
+  status?: BackendMemberStatus;
+  groupId?: string;
+}
 
 export interface MemberListQuery {
   page?: number;
@@ -34,11 +43,21 @@ export interface CreateMemberPayload {
 export type UpdateMemberPayload = Omit<Partial<CreateMemberPayload>, "enableLogin" | "password">;
 
 export const membersService = {
-  async list(query?: MemberListQuery): Promise<ApiPaginatedResponse<SafeMember>> {
+  async list(query?: MemberListQuery, signal?: AbortSignal): Promise<ApiPaginatedResponse<SafeMember>> {
     const response = await apiClient.get<ApiPaginatedResponse<SafeMember>>("/members", {
       params: query,
+      signal,
     });
     return response.data;
+  },
+
+  async search(query?: MemberSearchQuery, signal?: AbortSignal): Promise<MemberSearchPage> {
+    return unwrapApiData(
+      apiClient.get<ApiSuccessResponse<MemberSearchPage>>("/members/search", {
+        params: query,
+        signal,
+      }),
+    );
   },
 
   async create(payload: CreateMemberPayload): Promise<SafeMember> {

@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { MemberShell } from "@/components/layouts/MemberShell";
 import { Button, Card, CardContent, Input, Label } from "@/components/ui/primitives";
 import { changePasswordSchema } from "@/lib/validators/schemas";

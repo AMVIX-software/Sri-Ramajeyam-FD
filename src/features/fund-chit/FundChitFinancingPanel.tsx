@@ -1,11 +1,14 @@
 "use client";
 
-import React, { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import React, { useMemo, useState } from "react";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ColumnDef } from "@tanstack/react-table";
+import { toast } from "@/lib/toast";
 import { DollarSign, Plus } from "lucide-react";
 import { ConfirmDialog, ErrorState, LoadingState } from "@/components/common/CommonUi";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { DataTable, DataTableColumnHeader, DataTablePagination } from "@/components/tables";
+import { buildServerPagination } from "@/lib/table-utils";
 import {
   Button,
   Card,
@@ -32,6 +35,7 @@ import {
 import type {
   FundInterestType,
   SafeFundAgreement,
+  SafeFundInterestDue,
   SafeFundRequest,
 } from "@/types/backend";
 
@@ -65,6 +69,10 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
   const [intPayAmt, setIntPayAmt] = useState("");
   const [intPayDate, setIntPayDate] = useState(getTodayIstDate());
   const [intPayKey, setIntPayKey] = useState("");
+  const [reqPage, setReqPage] = useState(1);
+  const [agrPage, setAgrPage] = useState(1);
+  const [intDuePage, setIntDuePage] = useState(1);
+  const [intDueLimit, setIntDueLimit] = useState(20);
 
   const enrollmentsQuery = useQuery({
     queryKey: queryKeys.fundChit.enrollments({ termId, limit: 100 }),
@@ -73,21 +81,25 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
   });
 
   const requestsQuery = useQuery({
-    queryKey: queryKeys.fundChit.fundRequests({ termId, limit: 100 }),
-    queryFn: () => fundChitService.listFundRequests({ termId, limit: 100 }),
+    queryKey: queryKeys.fundChit.fundRequests({ termId, page: reqPage, limit: 20 }),
+    queryFn: () => fundChitService.listFundRequests({ termId, page: reqPage, limit: 20 }),
     enabled: Boolean(termId),
+    placeholderData: keepPreviousData,
   });
 
   const agreementsQuery = useQuery({
-    queryKey: queryKeys.fundChit.fundAgreements({ termId, limit: 100 }),
-    queryFn: () => fundChitService.listFundAgreements({ termId, limit: 100 }),
+    queryKey: queryKeys.fundChit.fundAgreements({ termId, page: agrPage, limit: 20 }),
+    queryFn: () => fundChitService.listFundAgreements({ termId, page: agrPage, limit: 20 }),
     enabled: Boolean(termId),
+    placeholderData: keepPreviousData,
   });
 
   const interestDuesQuery = useQuery({
-    queryKey: queryKeys.fundChit.interestDues({ termId, limit: 100 }),
-    queryFn: () => fundChitService.listFundInterestDues({ termId, limit: 100 }),
+    queryKey: queryKeys.fundChit.interestDues({ termId, page: intDuePage, limit: intDueLimit }),
+    queryFn: () =>
+      fundChitService.listFundInterestDues({ termId, page: intDuePage, limit: intDueLimit }),
     enabled: Boolean(termId),
+    placeholderData: keepPreviousData,
   });
 
   const invalidate = () => {
@@ -229,6 +241,89 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
     onError: (err) => toast.error(getErrorMessage(err)),
   });
 
+  const interestColumns = useMemo<ColumnDef<SafeFundInterestDue, unknown>[]>(
+    () => [
+      {
+        accessorKey: "interestDueCode",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("fundChitAdmin.financing.colCodeCycle")} />
+        ),
+        cell: ({ row }) => (
+          <span className="font-mono">
+            {row.original.interestDueCode} (C{row.original.interestCycleNumber})
+          </span>
+        ),
+      },
+      {
+        accessorKey: "openingPrincipalPaise",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t("fundChitAdmin.financing.colOpeningPrincipal")}
+          />
+        ),
+        cell: ({ row }) => (
+          <span className="tabular-nums">
+            {formatPaiseToINR(row.original.openingPrincipalPaise)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "roundedInterestPaise",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t("fundChitAdmin.financing.colRoundedInterest")}
+          />
+        ),
+        cell: ({ row }) => (
+          <span className="tabular-nums">{formatPaiseToINR(row.original.roundedInterestPaise)}</span>
+        ),
+      },
+      {
+        accessorKey: "outstandingInterestPaise",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t("fundChitAdmin.financing.colOutstanding")}
+          />
+        ),
+        cell: ({ row }) => (
+          <span className="font-bold tabular-nums text-[#DC2626]">
+            {formatPaiseToINR(row.original.outstandingInterestPaise)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "effectivePaymentDeadline",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("fundChitAdmin.financing.colDeadline")} />
+        ),
+        cell: ({ row }) => (
+          <span className="tabular-nums">
+            {formatDateDDMMYYYY(row.original.effectivePaymentDeadline)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "status",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("common.status")} />
+        ),
+        cell: ({ row }) => (
+          <StatusBadge status={row.original.isOverdue ? "OVERDUE" : row.original.status} />
+        ),
+      },
+    ],
+    [t],
+  );
+
   if (!termId) {
     return (
       <Card>
@@ -312,6 +407,18 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
                 </div>
               </div>
             ))
+          )}
+          {requestsQuery.data?.meta && requestsQuery.data.meta.totalPages > 1 && (
+            <div className="-mx-5 -mb-5">
+              <DataTablePagination
+                page={requestsQuery.data.meta.page}
+                limit={requestsQuery.data.meta.limit}
+                total={requestsQuery.data.meta.total}
+                totalPages={requestsQuery.data.meta.totalPages}
+                onPageChange={setReqPage}
+                disabled={requestsQuery.isFetching}
+              />
+            </div>
           )}
         </CardContent>
       </Card>
@@ -413,52 +520,53 @@ export function FundChitFinancingPanel({ termId }: { termId: string }) {
               </div>
             ))
           )}
+          {agreementsQuery.data?.meta && agreementsQuery.data.meta.totalPages > 1 && (
+            <div className="-mx-5 -mb-5">
+              <DataTablePagination
+                page={agreementsQuery.data.meta.page}
+                limit={agreementsQuery.data.meta.limit}
+                total={agreementsQuery.data.meta.total}
+                totalPages={agreementsQuery.data.meta.totalPages}
+                onPageChange={setAgrPage}
+                disabled={agreementsQuery.isFetching}
+              />
+            </div>
+          )}
         </CardContent>
       </Card>
 
       {/* Fund Interest Dues */}
-      {interestDues.length > 0 && (
+      {(interestDues.length > 0 || (interestDuesQuery.data?.meta?.total ?? 0) > 0) && (
         <Card>
           <CardHeader>
-            <CardTitle>{t("fundChitAdmin.financing.interestDuesTitle", { count: interestDues.length })}</CardTitle>
+            <CardTitle>
+              {t("fundChitAdmin.financing.interestDuesTitle", {
+                count: interestDuesQuery.data?.meta?.total ?? interestDues.length,
+              })}
+            </CardTitle>
           </CardHeader>
-          <CardContent className="p-0 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
-                  <th className="px-4 py-2">{t("fundChitAdmin.financing.colCodeCycle")}</th>
-                  <th className="px-4 py-2">{t("fundChitAdmin.financing.colOpeningPrincipal")}</th>
-                  <th className="px-4 py-2">{t("fundChitAdmin.financing.colRoundedInterest")}</th>
-                  <th className="px-4 py-2">{t("fundChitAdmin.financing.colOutstanding")}</th>
-                  <th className="px-4 py-2">{t("fundChitAdmin.financing.colDeadline")}</th>
-                  <th className="px-4 py-2">{t("common.status")}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-soft)]">
-                {interestDues.map((d) => (
-                  <tr key={d.id}>
-                    <td className="px-4 py-2 font-mono">
-                      {d.interestDueCode} (C{d.interestCycleNumber})
-                    </td>
-                    <td className="px-4 py-2 tabular-nums">
-                      {formatPaiseToINR(d.openingPrincipalPaise)}
-                    </td>
-                    <td className="px-4 py-2 tabular-nums">
-                      {formatPaiseToINR(d.roundedInterestPaise)}
-                    </td>
-                    <td className="px-4 py-2 font-bold tabular-nums text-[#DC2626]">
-                      {formatPaiseToINR(d.outstandingInterestPaise)}
-                    </td>
-                    <td className="px-4 py-2 tabular-nums">
-                      {formatDateDDMMYYYY(d.effectivePaymentDeadline)}
-                    </td>
-                    <td className="px-4 py-2">
-                      <StatusBadge status={d.isOverdue ? "OVERDUE" : d.status} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <CardContent className="p-0">
+            <DataTable
+              columns={interestColumns}
+              data={interestDues}
+              getRowId={(d) => d.id}
+              manualSorting
+              pagination={buildServerPagination(
+                interestDuesQuery.data?.meta,
+                intDuePage,
+                intDueLimit,
+                setIntDuePage,
+                (nextLimit) => {
+                  setIntDueLimit(nextLimit);
+                  setIntDuePage(1);
+                },
+              )}
+              isLoading={interestDuesQuery.isLoading}
+              isFetching={interestDuesQuery.isFetching}
+              isError={interestDuesQuery.isError}
+              error={interestDuesQuery.error}
+              onRetry={() => void interestDuesQuery.refetch()}
+            />
           </CardContent>
         </Card>
       )}

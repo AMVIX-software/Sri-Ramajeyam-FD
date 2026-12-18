@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { AlertTriangle } from "lucide-react";
 import { AdminShell } from "@/components/layouts/AdminShell";
 import { ConfirmDialog, ErrorState, LoadingState } from "@/components/common/CommonUi";

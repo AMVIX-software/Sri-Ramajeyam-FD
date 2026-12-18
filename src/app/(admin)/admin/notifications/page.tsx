@@ -1,13 +1,15 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ColumnDef } from "@tanstack/react-table";
 import { BellRing, ClipboardList, Info } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { AdminShell } from "@/components/layouts/AdminShell";
-import { ConfirmDialog, EmptyState, ErrorState, LoadingState } from "@/components/common/CommonUi";
+import { ConfirmDialog } from "@/components/common/CommonUi";
 import { NotificationList } from "@/components/notifications/NotificationList";
+import { DataTable, DataTableColumnHeader } from "@/components/tables";
 import { Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
 import { dashboardService } from "@/services/reports.service";
 import { notificationsService } from "@/services/notifications.service";
@@ -15,6 +17,7 @@ import { getErrorMessage } from "@/services/api-client";
 import { queryKeys } from "@/hooks/queries/query-keys";
 import { useAppPreferences } from "@/i18n/I18nContext";
 import { formatDateDDMMYYYY, formatPaiseToINR } from "@/lib/format";
+import type { AdminActionItemRow } from "@/types/backend";
 
 const REMINDER_DAYS = 3;
 
@@ -47,7 +50,7 @@ export default function AdminNotificationsPage() {
           created: result.notificationsCreated,
           members: result.membersWithDues,
           date: formatDateDDMMYYYY(result.reminderDate),
-        })
+        }),
       );
       void queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all });
     },
@@ -55,6 +58,65 @@ export default function AdminNotificationsPage() {
   });
 
   const items = actionsQuery.data?.data ?? [];
+
+  const actionColumns = useMemo<ColumnDef<AdminActionItemRow, unknown>[]>(
+    () => [
+      {
+        accessorKey: "category",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("common.details")} />
+        ),
+        cell: ({ row }) => (
+          <div>
+            <span className="font-semibold text-[var(--text-primary)]">
+              {row.original.category.replace(/_/g, " ")}
+            </span>{" "}
+            <span className="font-mono text-[#166534]">({row.original.referenceCode})</span>
+          </div>
+        ),
+      },
+      {
+        accessorKey: "dueDate",
+        enableSorting: true,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("pages.dueDate")} />
+        ),
+        cell: ({ row }) => (
+          <span className="tabular-nums text-xs">
+            {formatDateDDMMYYYY(row.original.dueDate)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "amountPaise",
+        enableSorting: true,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("common.amount")} align="right" />
+        ),
+        cell: ({ row }) => (
+          <span className="block text-right font-semibold tabular-nums">
+            {formatPaiseToINR(row.original.amountPaise)}
+          </span>
+        ),
+      },
+      {
+        id: "actions",
+        enableSorting: false,
+        header: () => <span className="block text-right">{t("common.actions")}</span>,
+        cell: ({ row }) => (
+          <div className="text-right">
+            <Link href={resolveCategoryRoute(row.original.category)}>
+              <Button size="sm" variant="outline">
+                {t("notifications.reviewModule")}
+              </Button>
+            </Link>
+          </div>
+        ),
+      },
+    ],
+    [t],
+  );
 
   return (
     <AdminShell
@@ -89,34 +151,37 @@ export default function AdminNotificationsPage() {
           </CardContent>
         </Card>
 
-        {actionsQuery.isError ? (
-          <ErrorState error={actionsQuery.error} onRetry={() => void actionsQuery.refetch()} />
-        ) : actionsQuery.isLoading ? (
-          <LoadingState rows={4} />
-        ) : items.length === 0 ? (
-          <EmptyState
-            title={t("notifications.operationalEmptyTitle")}
-            description={t("notifications.operationalEmptyDescription")}
-            icon={ClipboardList}
-          />
-        ) : (
-          <Card>
-            <CardHeader>
+        <Card>
+          <CardHeader>
+            <div>
               <CardTitle>
                 {t("notifications.operationalTitle", {
                   count: actionsQuery.data?.summary?.totalActionCount ?? items.length,
                 })}
               </CardTitle>
-            </CardHeader>
-            <CardContent className="divide-y divide-[var(--border-soft)] p-0">
-              <p className="px-5 py-3 text-[11px] text-[var(--text-secondary)]">
+              <p className="text-[11px] text-[var(--text-secondary)] mt-1">
                 {t("notifications.operationalNote")}
               </p>
-              {items.map((item, idx) => (
-                <div
-                  key={`${item.entityId}-${idx}`}
-                  className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
-                >
+            </div>
+          </CardHeader>
+          <CardContent className="p-0">
+            <DataTable
+              columns={actionColumns}
+              data={items}
+              getRowId={(item, idx) => `${item.entityId}-${idx}`}
+              manualSorting={false}
+              enableClientPagination={items.length > 20}
+              initialPageSize={20}
+              isLoading={actionsQuery.isLoading}
+              isFetching={actionsQuery.isFetching}
+              isError={actionsQuery.isError}
+              error={actionsQuery.error}
+              onRetry={() => void actionsQuery.refetch()}
+              emptyIcon={ClipboardList}
+              emptyTitle={t("notifications.operationalEmptyTitle")}
+              emptyDescription={t("notifications.operationalEmptyDescription")}
+              mobileCardRender={(item) => (
+                <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
                   <div>
                     <span className="font-semibold text-[var(--text-primary)]">
                       {item.category.replace(/_/g, " ")}
@@ -135,10 +200,10 @@ export default function AdminNotificationsPage() {
                     </Button>
                   </Link>
                 </div>
-              ))}
-            </CardContent>
-          </Card>
-        )}
+              )}
+            />
+          </CardContent>
+        </Card>
       </div>
 
       <ConfirmDialog

@@ -58,3 +58,39 @@ body {
     color: #000000 !important;
   }
 }
+
+/* Sri Ramajeyam React-Toastify theming & mobile responsiveness */
+:root {
+  --toastify-color-light: var(--surface);
+  --toastify-color-dark: var(--surface);
+  --toastify-color-info: var(--info);
+  --toastify-color-success: var(--primary);
+  --toastify-color-warning: var(--warning);
+  --toastify-color-error: var(--danger);
+  --toastify-text-color-light: var(--text-primary);
+  --toastify-text-color-dark: var(--text-primary);
+  --toastify-font-family: var(--font-inter), var(--font-noto-tamil), system-ui, -apple-system, sans-serif;
+  --toastify-z-index: 60;
+}
+
+.sr-toast {
+  border-radius: 0.875rem !important;
+  border: 1px solid var(--border-soft) !important;
+  box-shadow: 0 10px 25px -5px rgb(15 23 42 / 0.12), 0 4px 10px -6px rgb(15 23 42 / 0.08) !important;
+  font-size: 0.8125rem !important;
+  line-height: 1.4 !important;
+}
+
+@media (max-width: 480px) {
+  .Toastify__toast-container--top-right {
+    top: 0.75rem !important;
+    right: 0.75rem !important;
+    left: 0.75rem !important;
+    width: auto !important;
+    padding: 0 !important;
+  }
+
+  .sr-toast {
+    margin-bottom: 0.5rem !important;
+  }
+}

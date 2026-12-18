@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Eye, EyeOff, KeyRound, Lock, Phone, ShieldCheck, Info } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { PublicShell } from "@/components/layouts/PublicShell";
 import { Button, Card, CardContent, Input, Label } from "@/components/ui/primitives";
 import { loginSchema, otpRequestSchema, verifyOtpSchema } from "@/lib/validators/schemas";

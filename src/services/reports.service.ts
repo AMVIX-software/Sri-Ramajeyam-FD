@@ -3,12 +3,14 @@ import type { ApiPaginatedResponse, ApiSuccessResponse, ReportEnvelope } from "@
 import type {
   AdminActionItemRow,
   AdminActionItemsSummary,
+  AdminDashboardOverview,
   AdminFinancialSummary,
   AdminOperationalSummary,
   CashFlowTrendPoint,
   CollectionTrendPoint,
   DateRangePreset,
   IncomeExpenseTrendPoint,
+  MemberDashboardOverview,
   MemberDashboardSummary,
   MemberEnrollmentsDashboardSummary,
   MemberEnrollmentSummaryRow,
@@ -53,6 +55,14 @@ export interface ReportFilterParams {
 }
 
 export const dashboardService = {
+  async getAdminOverview(params?: ReportFilterParams): Promise<AdminDashboardOverview> {
+    return unwrapApiData(
+      apiClient.get<ApiSuccessResponse<AdminDashboardOverview>>("/dashboard/admin/overview", {
+        params,
+      }),
+    );
+  },
+
   async getAdminSummary(params?: ReportFilterParams) {
     return unwrapApiData(
       apiClient.get<
@@ -129,6 +139,12 @@ export const dashboardService = {
   },
 
   // Member portal dashboards
+  async getMemberOverview(): Promise<MemberDashboardOverview> {
+    return unwrapApiData(
+      apiClient.get<ApiSuccessResponse<MemberDashboardOverview>>("/dashboard/member/overview"),
+    );
+  },
+
   async getMemberSummary() {
     return unwrapApiData(
       apiClient.get<
@@ -171,11 +187,11 @@ export const dashboardService = {
 };
 
 export const reportsService = {
-  async fetchReport(endpointPath: string, params?: ReportFilterParams) {
+  async fetchReport(endpointPath: string, params?: ReportFilterParams, signal?: AbortSignal) {
     return unwrapApiData(
       apiClient.get<
         ApiSuccessResponse<ReportEnvelope<Record<string, unknown>, Record<string, unknown>>>
-      >(`/reports/${endpointPath}`, { params }),
+      >(`/reports/${endpointPath}`, { params, signal }),
     );
   },
 

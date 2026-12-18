@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
 import {
   Users,
   Layers,
@@ -18,6 +17,7 @@ import {
 } from "lucide-react";
 import { AdminShell } from "@/components/layouts/AdminShell";
 import { ErrorState, StatCard } from "@/components/common/CommonUi";
+import { RealtimeStatusBadge } from "@/components/common/RealtimeStatusBadge";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { Button, Card, CardContent, CardHeader, CardTitle, Select } from "@/components/ui/primitives";
 import {
@@ -26,9 +26,7 @@ import {
   IncomeExpenseTrendsChart,
   InflowCompositionPieChart,
 } from "@/components/charts/DashboardCharts";
-import { dashboardService } from "@/services/reports.service";
-import { groupsService } from "@/services/groups.service";
-import { queryKeys } from "@/hooks/queries/query-keys";
+import { useAdminDashboardOverview } from "@/hooks/useDashboardOverview";
 import { useAuth } from "@/providers/auth-provider";
 import { useAppPreferences } from "@/i18n/I18nContext";
 import { formatDateDDMMYYYY, formatPaiseToINR } from "@/lib/format";
@@ -54,50 +52,22 @@ export default function AdminDashboardPage() {
     granularity,
   };
 
-  const groupsQuery = useQuery({
-    queryKey: queryKeys.groups.list({ limit: 100 }),
-    queryFn: () => groupsService.list({ limit: 100 }),
-  });
+  const overviewQuery = useAdminDashboardOverview(filterParams);
+  const overview = overviewQuery.data;
 
-  const opSummaryQuery = useQuery({
-    queryKey: queryKeys.dashboard.admin("summary", filterParams),
-    queryFn: () => dashboardService.getAdminSummary(filterParams),
-  });
+  const opSummary = overview?.operationalSummary;
+  const finSummary = overview?.financialSummary;
+  const colTrends = overview?.collectionTrends;
+  const cfTrends = overview?.cashFlowTrends;
+  const ieTrends = overview?.incomeExpenseTrends;
+  const actionItems = overview?.actionItems;
+  const recentTx = overview?.recentTransactions;
+  const groupOptions = overview?.groupOptions ?? [];
 
-  const finSummaryQuery = useQuery({
-    queryKey: queryKeys.dashboard.admin("financial-summary", filterParams),
-    queryFn: () => dashboardService.getAdminFinancialSummary(filterParams),
-  });
-
-  const colTrendsQuery = useQuery({
-    queryKey: queryKeys.dashboard.admin("collection-trends", filterParams),
-    queryFn: () => dashboardService.getCollectionTrends(filterParams),
-  });
-
-  const cfTrendsQuery = useQuery({
-    queryKey: queryKeys.dashboard.admin("cash-flow-trends", filterParams),
-    queryFn: () => dashboardService.getCashFlowTrends(filterParams),
-  });
-
-  const ieTrendsQuery = useQuery({
-    queryKey: queryKeys.dashboard.admin("income-expense-trends", filterParams),
-    queryFn: () => dashboardService.getIncomeExpenseTrends(filterParams),
-  });
-
-  const actionItemsQuery = useQuery({
-    queryKey: queryKeys.dashboard.admin("action-items", filterParams),
-    queryFn: () => dashboardService.getAdminActionItems({ groupType, limit: 10 }),
-  });
-
-  const recentTxQuery = useQuery({
-    queryKey: queryKeys.dashboard.admin("recent-transactions", filterParams),
-    queryFn: () => dashboardService.getAdminRecentTransactions({ limit: 8 }),
-  });
-
-  const op = opSummaryQuery.data?.summary;
-  const fin = finSummaryQuery.data?.summary;
-  const counts = actionItemsQuery.data?.summary?.counts;
-  const loading = opSummaryQuery.isLoading || finSummaryQuery.isLoading;
+  const op = opSummary?.summary;
+  const fin = finSummary?.summary;
+  const counts = actionItems?.summary?.counts;
+  const loading = overviewQuery.isLoading;
 
   const basisRaw = fin?.accountingBasis ?? "ACCRUAL_AND_CASH_SEPARATED";
   const basisLabel = hasKey(`adminCore.dashboard.basisValues.${basisRaw}`)
@@ -139,12 +109,15 @@ export default function AdminDashboardPage() {
         {/* Welcome + Filters */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 max-w-full">
-            <h2 className="text-lg font-bold text-[var(--text-primary)]">
-              {t("dashboard.welcomeAdmin")}, {user?.name ?? t("adminCore.dashboard.administrator")}
-            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-bold text-[var(--text-primary)]">
+                {t("dashboard.welcomeAdmin")}, {user?.name ?? t("adminCore.dashboard.administrator")}
+              </h2>
+              <RealtimeStatusBadge state={overviewQuery.connectionState} />
+            </div>
             <p className="text-xs text-[var(--text-secondary)] break-words">
               {t("adminCore.dashboard.asOfDate")}:{" "}
-              <strong>{fin?.period?.asOfDate ?? opSummaryQuery.data?.asOfDate ?? t("adminCore.dashboard.today")}</strong> •{" "}
+              <strong>{fin?.period?.asOfDate ?? opSummary?.asOfDate ?? t("adminCore.dashboard.today")}</strong> •{" "}
               {t("adminCore.dashboard.basis")}:{" "}
               <strong>
                 {basisLabel}
@@ -170,7 +143,7 @@ export default function AdminDashboardPage() {
               aria-label={t("adminCore.dashboard.filters.group")}
             >
               <option value="ALL">{t("adminCore.dashboard.filters.allGroups")}</option>
-              {(groupsQuery.data?.data ?? []).map((g) => (
+              {groupOptions.map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.groupCode} — {g.name}
                 </option>
@@ -203,20 +176,17 @@ export default function AdminDashboardPage() {
           </div>
         </div>
 
-        {(opSummaryQuery.isError || finSummaryQuery.isError) && (
+        {overviewQuery.isError ? (
           <ErrorState
-            error={opSummaryQuery.error ?? finSummaryQuery.error}
-            onRetry={() => {
-              void opSummaryQuery.refetch();
-              void finSummaryQuery.refetch();
-            }}
+            error={overviewQuery.error}
+            onRetry={() => void overviewQuery.refetch()}
           />
-        )}
-
+        ) : (
+          <>
         {/* Warnings */}
-        {finSummaryQuery.data?.warnings && finSummaryQuery.data.warnings.length > 0 && (
+        {finSummary?.warnings && finSummary.warnings.length > 0 && (
           <div className="rounded-xl border border-amber-300 bg-amber-50/70 dark:bg-amber-950/30 p-3 text-xs text-amber-900 dark:text-amber-200">
-            {finSummaryQuery.data.warnings.map((w) => (
+            {finSummary.warnings.map((w) => (
               <p key={w}>• {w}</p>
             ))}
           </div>
@@ -315,7 +285,7 @@ export default function AdminDashboardPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <ShieldAlert className="h-4 w-4 text-[#D97706]" />
-                <span>{t("adminCore.dashboard.actionItems.title", { count: String(actionItemsQuery.data?.summary?.totalActionCount ?? 0) })}</span>
+                <span>{t("adminCore.dashboard.actionItems.title", { count: String(actionItems?.summary?.totalActionCount ?? 0) })}</span>
               </CardTitle>
               <Link href="/admin/notifications" className="text-xs text-[#166534] font-medium hover:underline">
                 {t("adminCore.dashboard.actionItems.viewAll")} →
@@ -410,18 +380,18 @@ export default function AdminDashboardPage() {
         {/* Live Charts */}
         <div className="grid gap-5 lg:grid-cols-2">
           <CollectionTrendsChart
-            data={colTrendsQuery.data?.data ?? []}
-            loading={colTrendsQuery.isLoading}
+            data={colTrends?.data ?? []}
+            loading={loading}
           />
           <CashFlowTrendsChart
-            data={cfTrendsQuery.data?.data ?? []}
-            loading={cfTrendsQuery.isLoading}
+            data={cfTrends?.data ?? []}
+            loading={loading}
           />
           <IncomeExpenseTrendsChart
-            data={ieTrendsQuery.data?.data ?? []}
-            loading={ieTrendsQuery.isLoading}
+            data={ieTrends?.data ?? []}
+            loading={loading}
           />
-          <InflowCompositionPieChart items={inflowPieItems} loading={finSummaryQuery.isLoading} />
+          <InflowCompositionPieChart items={inflowPieItems} loading={loading} />
         </div>
 
         {/* Recent Ledger Transactions */}
@@ -433,12 +403,12 @@ export default function AdminDashboardPage() {
             </Link>
           </CardHeader>
           <CardContent className="divide-y divide-[var(--border-soft)] p-0">
-            {(recentTxQuery.data?.data ?? []).length === 0 ? (
+            {(recentTx?.data ?? []).length === 0 ? (
               <div className="p-5 text-xs text-[var(--text-secondary)]">
                 {t("adminCore.dashboard.recent.empty")}
               </div>
             ) : (
-              (recentTxQuery.data?.data ?? []).map((tx) => (
+              (recentTx?.data ?? []).map((tx) => (
                 <div
                   key={String(tx.id)}
                   className="px-5 py-3 flex items-center justify-between gap-2 text-xs"
@@ -467,6 +437,8 @@ export default function AdminDashboardPage() {
             )}
           </CardContent>
         </Card>
+          </>
+        )}
       </div>
     </AdminShell>
   );

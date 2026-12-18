@@ -1,33 +1,52 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { useSearchParams } from "next/navigation";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ColumnDef } from "@tanstack/react-table";
+import { toast } from "@/lib/toast";
 import { CheckCircle2, HandCoins, Plus, Wallet } from "lucide-react";
 import { AdminShell } from "@/components/layouts/AdminShell";
 import { ConfirmDialog, EmptyState, ErrorState, LoadingState } from "@/components/common/CommonUi";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { DataTable, DataTableColumnHeader, DataTablePagination } from "@/components/tables";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Label, Modal, Select } from "@/components/ui/primitives";
 import { maturitySettlementsService, payoutRequestsService, payoutsService } from "@/services/payouts.service";
 import { enrollmentsService, groupsService } from "@/services/groups.service";
 import { getErrorMessage } from "@/services/api-client";
 import { queryKeys } from "@/hooks/queries/query-keys";
+import { useUrlTabs } from "@/hooks/useUrlTabs";
 import { useAppPreferences } from "@/i18n/I18nContext";
 import { formatDateDDMMYYYY, formatPaiseToINR, generateIdempotencyKey, getTodayIstDate } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { buildServerPagination } from "@/lib/table-utils";
 import type {
   BackendPaymentMethod,
   MaturitySettlementView,
   PayoutRequestView,
+  SafePayout,
 } from "@/types/backend";
 
-export default function AdminPayoutsPage() {
+const PAYOUT_TABS = ["requests", "completed", "maturity"] as const;
+type PayoutTab = (typeof PAYOUT_TABS)[number];
+
+function AdminPayoutsContent() {
   const { t, hasKey } = useAppPreferences();
+  const searchParams = useSearchParams();
   const queryClient = useQueryClient();
 
-  const [activeTab, setActiveTab] = useState<"requests" | "completed" | "maturity">("requests");
-  const [groupFilter, setGroupFilter] = useState("ALL");
+  const { activeTab, setActiveTab } = useUrlTabs<PayoutTab>({
+    allowedTabs: PAYOUT_TABS,
+    defaultTab: "requests",
+  });
+  const [groupFilter, setGroupFilter] = useState(() => searchParams.get("groupId") ?? "ALL");
+  const [reqPage, setReqPage] = useState(1);
+  const [reqLimit, setReqLimit] = useState(20);
+  const [completedPage, setCompletedPage] = useState(1);
+  const [completedLimit, setCompletedLimit] = useState(20);
+  const [maturityPage, setMaturityPage] = useState(1);
+  const [maturityLimit, setMaturityLimit] = useState(20);
 
   // New payout request modal
   const [newReqOpen, setNewReqOpen] = useState(false);
@@ -64,40 +83,49 @@ export default function AdminPayoutsPage() {
   const requestsQuery = useQuery({
     queryKey: queryKeys.payoutRequests.list({
       groupId: groupFilter !== "ALL" ? groupFilter : undefined,
-      limit: 50,
+      page: reqPage,
+      limit: reqLimit,
     }),
     queryFn: () =>
       payoutRequestsService.list({
         groupId: groupFilter !== "ALL" ? groupFilter : undefined,
-        limit: 50,
+        page: reqPage,
+        limit: reqLimit,
       }),
     enabled: activeTab === "requests",
+    placeholderData: keepPreviousData,
   });
 
   const payoutsQuery = useQuery({
     queryKey: queryKeys.payouts.list({
       groupId: groupFilter !== "ALL" ? groupFilter : undefined,
-      limit: 50,
+      page: completedPage,
+      limit: completedLimit,
     }),
     queryFn: () =>
       payoutsService.list({
         groupId: groupFilter !== "ALL" ? groupFilter : undefined,
-        limit: 50,
+        page: completedPage,
+        limit: completedLimit,
       }),
     enabled: activeTab === "completed",
+    placeholderData: keepPreviousData,
   });
 
   const maturityQuery = useQuery({
     queryKey: queryKeys.maturitySettlements.list({
       groupId: groupFilter !== "ALL" ? groupFilter : undefined,
-      limit: 50,
+      page: maturityPage,
+      limit: maturityLimit,
     }),
     queryFn: () =>
       maturitySettlementsService.list({
         groupId: groupFilter !== "ALL" ? groupFilter : undefined,
-        limit: 50,
+        page: maturityPage,
+        limit: maturityLimit,
       }),
     enabled: activeTab === "maturity",
+    placeholderData: keepPreviousData,
   });
 
   const enrollmentsQuery = useQuery({
@@ -300,6 +328,191 @@ export default function AdminPayoutsPage() {
     onError: (err) => toast.error(getErrorMessage(err)),
   });
 
+  const completedColumns = useMemo<ColumnDef<SafePayout, unknown>[]>(
+    () => [
+      {
+        accessorKey: "payoutCode",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("adminFinance.payouts.colPayoutCode")} />
+        ),
+        cell: ({ row }) => <span className="font-mono font-semibold">{row.original.payoutCode}</span>,
+      },
+      {
+        accessorKey: "payoutType",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("adminFinance.payouts.colType")} />
+        ),
+        cell: ({ row }) => <span>{row.original.payoutType}</span>,
+      },
+      {
+        accessorKey: "actualDisbursementGroupMonth",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("adminFinance.payouts.colDisbMonth")} />
+        ),
+        cell: ({ row }) => {
+          const p = row.original;
+          return (
+            <div>
+              {t("adminFinance.payouts.monthN", { month: String(p.actualDisbursementGroupMonth) })}
+              {p.requestedGroupMonth &&
+                p.requestedGroupMonth !== p.actualDisbursementGroupMonth && (
+                  <span className="block text-[10px] text-[var(--text-secondary)]">
+                    {t("adminFinance.payouts.requestedShort", {
+                      month: String(p.requestedGroupMonth),
+                    })}
+                  </span>
+                )}
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: "disbursementDate",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("adminFinance.payouts.colDateMethod")} />
+        ),
+        cell: ({ row }) => {
+          const p = row.original;
+          return (
+            <span className="text-xs">
+              {formatDateDDMMYYYY(p.disbursementDate)} •{" "}
+              {hasKey(`methods.${p.paymentMethod}`) ? t(`methods.${p.paymentMethod}`) : p.paymentMethod}
+            </span>
+          );
+        },
+      },
+      {
+        accessorKey: "payoutAmountPaise",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("common.amount")} />
+        ),
+        cell: ({ row }) => (
+          <span className="font-bold tabular-nums text-[#166534]">
+            {formatPaiseToINR(row.original.payoutAmountPaise)}
+          </span>
+        ),
+      },
+      {
+        id: "voucher",
+        enableSorting: false,
+        header: () => (
+          <span className="block text-right">{t("adminFinance.payouts.colVoucher")}</span>
+        ),
+        cell: ({ row }) => (
+          <div className="text-right">
+            <Link href={`/admin/receipts?id=${row.original.receiptId}`}>
+              <Button size="sm" variant="outline">
+                {t("adminFinance.payouts.viewVoucher")}
+              </Button>
+            </Link>
+          </div>
+        ),
+      },
+    ],
+    [hasKey, t],
+  );
+
+  const maturityColumns = useMemo<ColumnDef<MaturitySettlementView, unknown>[]>(
+    () => [
+      {
+        accessorKey: "settlementCode",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("adminFinance.payouts.settlement")} />
+        ),
+        cell: ({ row }) => (
+          <span className="font-mono font-semibold text-[#166534]">
+            {row.original.settlementCode}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "grossEntitlementPaise",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("adminFinance.payouts.gross")} />
+        ),
+        cell: ({ row }) => (
+          <span className="font-semibold tabular-nums">
+            {formatPaiseToINR(row.original.grossEntitlementPaise)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "currentOutstandingDuesPaise",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("adminFinance.payouts.pendingDues")} />
+        ),
+        cell: ({ row }) => (
+          <span className="tabular-nums text-[#D97706]">
+            {formatPaiseToINR(row.original.currentOutstandingDuesPaise)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "reviewStatus",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("common.status")} />
+        ),
+        cell: ({ row }) => (
+          <div className="flex flex-wrap gap-1.5">
+            <StatusBadge status={row.original.reviewStatus} />
+            <StatusBadge status={row.original.disbursementStatus} />
+          </div>
+        ),
+      },
+      {
+        id: "actions",
+        enableSorting: false,
+        header: () => <span className="block text-right">{t("common.actions")}</span>,
+        cell: ({ row }) => {
+          const mat = row.original;
+          return (
+            <div className="flex flex-wrap justify-end gap-2">
+              {mat.disbursementStatus !== "DISBURSED" && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setReviewingMat(mat);
+                    setMatDecision("APPROVED");
+                    setMatReason("");
+                  }}
+                >
+                  {t("adminFinance.payouts.reviewSettlement")}
+                </Button>
+              )}
+              {mat.reviewStatus === "APPROVED" &&
+                mat.disbursementStatus !== "DISBURSED" &&
+                (mat.fundingShortfallPaise ?? 0) === 0 && (
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setDisbursingMat(mat);
+                      setDisburseDate(getTodayIstDate());
+                      setDisburseMethod("BANK_TRANSFER");
+                      setDisburseRef("");
+                      setDisburseKey(generateIdempotencyKey("matdisb"));
+                    }}
+                  >
+                    {t("adminFinance.payouts.disburseMaturity")}
+                  </Button>
+                )}
+            </div>
+          );
+        },
+      },
+    ],
+    [t],
+  );
+
   return (
     <AdminShell
       title={t("nav.payouts")}
@@ -309,60 +522,50 @@ export default function AdminPayoutsPage() {
       ]}
     >
       <div className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            {(
-              [
-                { id: "requests", label: t("adminFinance.payouts.tabRequests") },
-                { id: "completed", label: t("adminFinance.payouts.tabCompleted") },
-                { id: "maturity", label: t("adminFinance.payouts.tabMaturity") },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={cn(
-                  "px-4 py-2 rounded-xl text-xs font-medium cursor-pointer transition-colors",
-                  activeTab === tab.id
-                    ? "bg-[#166534] text-white"
-                    : "border border-[var(--border-soft)] bg-[var(--surface)] text-[var(--text-secondary)]",
-                )}
-              >
-                {tab.label}
-              </button>
-            ))}
+        <Tabs value={activeTab} onValueChange={(nextTab) => setActiveTab(nextTab as PayoutTab)}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <TabsList ariaLabel={t("nav.payouts")} className="flex-1 min-w-0">
+              <TabsTrigger value="requests">{t("adminFinance.payouts.tabRequests")}</TabsTrigger>
+              <TabsTrigger value="completed">{t("adminFinance.payouts.tabCompleted")}</TabsTrigger>
+              <TabsTrigger value="maturity">{t("adminFinance.payouts.tabMaturity")}</TabsTrigger>
+            </TabsList>
 
-            <Select
-              value={groupFilter}
-              onChange={(e) => setGroupFilter(e.target.value)}
-              className="w-56"
-            >
-              <option value="ALL">{t("adminFinance.payouts.allGroups")}</option>
-              {(groupsQuery.data?.data ?? []).map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.groupCode} — {g.name}
-                </option>
-              ))}
-            </Select>
+            <div className="flex flex-wrap items-center gap-2">
+              <Select
+                value={groupFilter}
+                onChange={(e) => {
+                  setGroupFilter(e.target.value);
+                  setReqPage(1);
+                  setCompletedPage(1);
+                  setMaturityPage(1);
+                }}
+                className="w-56"
+              >
+                <option value="ALL">{t("adminFinance.payouts.allGroups")}</option>
+                {(groupsQuery.data?.data ?? []).map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.groupCode} — {g.name}
+                  </option>
+                ))}
+              </Select>
+
+              {activeTab === "maturity" ? (
+                <Button
+                  size="sm"
+                  disabled={groupFilter === "ALL" || generateMaturityMutation.isPending}
+                  onClick={() => generateMaturityMutation.mutate()}
+                >
+                  {t("adminFinance.payouts.generateMaturity")}
+                </Button>
+              ) : (
+                <Button size="sm" onClick={() => setNewReqOpen(true)}>
+                  <Plus className="h-4 w-4" /> {t("adminFinance.payouts.newRequest")}
+                </Button>
+              )}
+            </div>
           </div>
 
-          <div className="flex gap-2">
-            {activeTab === "maturity" ? (
-              <Button
-                size="sm"
-                disabled={groupFilter === "ALL" || generateMaturityMutation.isPending}
-                onClick={() => generateMaturityMutation.mutate()}
-              >
-                {t("adminFinance.payouts.generateMaturity")}
-              </Button>
-            ) : (
-              <Button size="sm" onClick={() => setNewReqOpen(true)}>
-                <Plus className="h-4 w-4" /> {t("adminFinance.payouts.newRequest")}
-              </Button>
-            )}
-          </div>
-        </div>
+          <TabsContent value={activeTab} className="space-y-4">
 
         {/* Tab 1: Payout Requests */}
         {activeTab === "requests" && (
@@ -520,6 +723,22 @@ export default function AdminPayoutsPage() {
                     </CardContent>
                   </Card>
                 ))}
+                {requestsQuery.data?.meta && (
+                  <Card>
+                    <DataTablePagination
+                      page={requestsQuery.data.meta.page}
+                      limit={requestsQuery.data.meta.limit}
+                      total={requestsQuery.data.meta.total}
+                      totalPages={requestsQuery.data.meta.totalPages}
+                      onPageChange={setReqPage}
+                      onPageSizeChange={(nextLimit) => {
+                        setReqLimit(nextLimit);
+                        setReqPage(1);
+                      }}
+                      disabled={requestsQuery.isFetching}
+                    />
+                  </Card>
+                )}
               </div>
             )}
           </>
@@ -531,60 +750,56 @@ export default function AdminPayoutsPage() {
             <CardHeader>
               <CardTitle>{t("adminFinance.payouts.completedTitle")}</CardTitle>
             </CardHeader>
-            <CardContent className="p-0 overflow-x-auto">
-              {payoutsQuery.isLoading ? (
-                <LoadingState rows={4} />
-              ) : payoutsQuery.isError ? (
-                <ErrorState error={payoutsQuery.error} />
-              ) : (payoutsQuery.data?.data ?? []).length === 0 ? (
-                <div className="p-6 text-xs text-[var(--text-secondary)]">
-                  {t("adminFinance.payouts.noCompleted")}
-                </div>
-              ) : (
-                <table className="w-full text-left text-xs sm:text-sm">
-                  <thead>
-                    <tr className="border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
-                      <th className="px-4 py-3">{t("adminFinance.payouts.colPayoutCode")}</th>
-                      <th className="px-4 py-3">{t("adminFinance.payouts.colType")}</th>
-                      <th className="px-4 py-3">{t("adminFinance.payouts.colDisbMonth")}</th>
-                      <th className="px-4 py-3">{t("adminFinance.payouts.colDateMethod")}</th>
-                      <th className="px-4 py-3">{t("common.amount")}</th>
-                      <th className="px-4 py-3 text-right">{t("adminFinance.payouts.colVoucher")}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border-soft)]">
-                    {(payoutsQuery.data?.data ?? []).map((p) => (
-                      <tr key={p.id}>
-                        <td className="px-4 py-3 font-mono font-semibold">{p.payoutCode}</td>
-                        <td className="px-4 py-3">{p.payoutType}</td>
-                        <td className="px-4 py-3">
-                          {t("adminFinance.payouts.monthN", { month: String(p.actualDisbursementGroupMonth) })}
-                          {p.requestedGroupMonth &&
-                            p.requestedGroupMonth !== p.actualDisbursementGroupMonth && (
-                              <span className="block text-[10px] text-[var(--text-secondary)]">
-                                {t("adminFinance.payouts.requestedShort", { month: String(p.requestedGroupMonth) })}
-                              </span>
-                            )}
-                        </td>
-                        <td className="px-4 py-3 text-xs">
+            <CardContent className="p-0">
+              <DataTable
+                columns={completedColumns}
+                data={payoutsQuery.data?.data ?? []}
+                getRowId={(p) => p.id}
+                manualSorting
+                pagination={buildServerPagination(
+                  payoutsQuery.data?.meta,
+                  completedPage,
+                  completedLimit,
+                  setCompletedPage,
+                  (nextLimit) => {
+                    setCompletedLimit(nextLimit);
+                    setCompletedPage(1);
+                  },
+                )}
+                isLoading={payoutsQuery.isLoading}
+                isFetching={payoutsQuery.isFetching}
+                isError={payoutsQuery.isError}
+                error={payoutsQuery.error}
+                onRetry={() => void payoutsQuery.refetch()}
+                emptyIcon={HandCoins}
+                emptyTitle={t("adminFinance.payouts.noCompleted")}
+                mobileCardRender={(p) => (
+                  <div className="space-y-2 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="font-mono font-semibold">{p.payoutCode}</span>
+                        <p className="text-[var(--text-secondary)]">
+                          {p.payoutType} • {t("adminFinance.payouts.monthN", { month: String(p.actualDisbursementGroupMonth) })}
+                        </p>
+                        <p className="text-[var(--text-secondary)]">
                           {formatDateDDMMYYYY(p.disbursementDate)} •{" "}
                           {hasKey(`methods.${p.paymentMethod}`) ? t(`methods.${p.paymentMethod}`) : p.paymentMethod}
-                        </td>
-                        <td className="px-4 py-3 font-bold tabular-nums text-[#166534]">
-                          {formatPaiseToINR(p.payoutAmountPaise)}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <Link href={`/admin/receipts?id=${p.receiptId}`}>
-                            <Button size="sm" variant="outline">
-                              {t("adminFinance.payouts.viewVoucher")}
-                            </Button>
-                          </Link>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+                        </p>
+                      </div>
+                      <span className="font-bold tabular-nums text-sm text-[#166534]">
+                        {formatPaiseToINR(p.payoutAmountPaise)}
+                      </span>
+                    </div>
+                    <div className="flex justify-end pt-2 border-t border-[var(--border-soft)]">
+                      <Link href={`/admin/receipts?id=${p.receiptId}`}>
+                        <Button size="sm" variant="outline">
+                          {t("adminFinance.payouts.viewVoucher")}
+                        </Button>
+                      </Link>
+                    </div>
+                  </div>
+                )}
+              />
             </CardContent>
           </Card>
         )}
@@ -595,34 +810,48 @@ export default function AdminPayoutsPage() {
             <CardHeader>
               <CardTitle>{t("adminFinance.payouts.maturityTitle")}</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3">
-              {maturityQuery.isLoading ? (
-                <LoadingState rows={4} />
-              ) : maturityQuery.isError ? (
-                <ErrorState error={maturityQuery.error} />
-              ) : (maturityQuery.data?.data ?? []).length === 0 ? (
-                <p className="text-xs text-[var(--text-secondary)]">
-                  {t("adminFinance.payouts.maturityHintPre")} <strong>{t("adminFinance.payouts.generateMaturity")}</strong>{" "}
-                  {t("adminFinance.payouts.maturityHintPost")}
-                </p>
-              ) : (
-                (maturityQuery.data?.data ?? []).map((mat) => (
-                  <div
-                    key={mat.id}
-                    className="rounded-xl border border-[var(--border-soft)] p-3.5 text-xs flex flex-wrap items-center justify-between gap-3"
-                  >
-                    <div>
-                      <p className="font-semibold">
-                        <span className="font-mono text-[#166534]">{mat.settlementCode}</span> • {t("adminFinance.payouts.gross")}{" "}
-                        {formatPaiseToINR(mat.grossEntitlementPaise)} • {t("adminFinance.payouts.pendingDues")}{" "}
-                        {formatPaiseToINR(mat.currentOutstandingDuesPaise)}
-                      </p>
-                      <div className="flex flex-wrap gap-2 mt-1">
+            <CardContent className="p-0">
+              <DataTable
+                columns={maturityColumns}
+                data={maturityQuery.data?.data ?? []}
+                getRowId={(mat) => mat.id}
+                manualSorting
+                pagination={buildServerPagination(
+                  maturityQuery.data?.meta,
+                  maturityPage,
+                  maturityLimit,
+                  setMaturityPage,
+                  (nextLimit) => {
+                    setMaturityLimit(nextLimit);
+                    setMaturityPage(1);
+                  },
+                )}
+                isLoading={maturityQuery.isLoading}
+                isFetching={maturityQuery.isFetching}
+                isError={maturityQuery.isError}
+                error={maturityQuery.error}
+                onRetry={() => void maturityQuery.refetch()}
+                emptyIcon={Wallet}
+                emptyTitle={t("adminFinance.payouts.maturityTitle")}
+                emptyDescription={`${t("adminFinance.payouts.maturityHintPre")} ${t("adminFinance.payouts.generateMaturity")} ${t("adminFinance.payouts.maturityHintPost")}`}
+                mobileCardRender={(mat) => (
+                  <div className="space-y-2 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="font-mono font-semibold text-[#166534]">
+                          {mat.settlementCode}
+                        </span>
+                        <p className="text-[var(--text-secondary)]">
+                          {t("adminFinance.payouts.gross")} {formatPaiseToINR(mat.grossEntitlementPaise)} •{" "}
+                          {t("adminFinance.payouts.pendingDues")} {formatPaiseToINR(mat.currentOutstandingDuesPaise)}
+                        </p>
+                      </div>
+                      <div className="flex flex-col items-end gap-1">
                         <StatusBadge status={mat.reviewStatus} />
                         <StatusBadge status={mat.disbursementStatus} />
                       </div>
                     </div>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
                       {mat.disbursementStatus !== "DISBURSED" && (
                         <Button
                           size="sm"
@@ -654,11 +883,13 @@ export default function AdminPayoutsPage() {
                         )}
                     </div>
                   </div>
-                ))
-              )}
+                )}
+              />
             </CardContent>
           </Card>
         )}
+          </TabsContent>
+        </Tabs>
       </div>
 
       {/* New Request Modal */}
@@ -955,5 +1186,19 @@ export default function AdminPayoutsPage() {
         </div>
       </ConfirmDialog>
     </AdminShell>
+  );
+}
+
+export default function AdminPayoutsPage() {
+  return (
+    <Suspense
+      fallback={
+        <AdminShell title="">
+          <LoadingState rows={4} />
+        </AdminShell>
+      }
+    >
+      <AdminPayoutsContent />
+    </Suspense>
   );
 }

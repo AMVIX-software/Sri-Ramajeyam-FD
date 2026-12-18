@@ -2,7 +2,6 @@
 
 import React from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
 import {
   Layers,
   IndianRupee,
@@ -14,10 +13,10 @@ import {
 } from "lucide-react";
 import { MemberShell } from "@/components/layouts/MemberShell";
 import { EmptyState, ErrorState, LoadingState, StatCard } from "@/components/common/CommonUi";
+import { RealtimeStatusBadge } from "@/components/common/RealtimeStatusBadge";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
-import { dashboardService } from "@/services/reports.service";
-import { queryKeys } from "@/hooks/queries/query-keys";
+import { useMemberDashboardOverview } from "@/hooks/useDashboardOverview";
 import { useAppPreferences } from "@/i18n/I18nContext";
 import { formatDateDDMMYYYY, formatPaiseToINR } from "@/lib/format";
 
@@ -27,34 +26,22 @@ export default function MemberDashboardPage() {
     hasKey(`dueCategories.${c}`) ? t(`dueCategories.${c}`) : c.replace(/_/g, " ");
   const methodLabel = (m: string) => (hasKey(`methods.${m}`) ? t(`methods.${m}`) : m);
 
-  const summaryQuery = useQuery({
-    queryKey: queryKeys.dashboard.member("summary"),
-    queryFn: () => dashboardService.getMemberSummary(),
-  });
+  const overviewQuery = useMemberDashboardOverview();
 
-  const upcomingQuery = useQuery({
-    queryKey: queryKeys.dashboard.member("upcoming-payments"),
-    queryFn: () => dashboardService.getMemberUpcomingPayments(),
-  });
-
-  const txQuery = useQuery({
-    queryKey: queryKeys.dashboard.member("recent-transactions"),
-    queryFn: () => dashboardService.getMemberRecentTransactions(),
-  });
-
-  if (summaryQuery.isError) {
+  if (overviewQuery.isError) {
     return (
       <MemberShell title={t("nav.home")}>
-        <ErrorState error={summaryQuery.error} onRetry={() => void summaryQuery.refetch()} />
+        <ErrorState error={overviewQuery.error} onRetry={() => void overviewQuery.refetch()} />
       </MemberShell>
     );
   }
 
-  const loading = summaryQuery.isLoading;
-  const summary = summaryQuery.data?.summary;
+  const loading = overviewQuery.isLoading;
+  const overview = overviewQuery.data;
+  const summary = overview?.summary?.summary;
   const member = summary?.memberProfile;
-  const upcoming = upcomingQuery.data?.data ?? [];
-  const recentTx = txQuery.data?.data ?? [];
+  const upcoming = overview?.upcomingPayments?.data ?? [];
+  const recentTx = overview?.recentTransactions?.data ?? [];
   const recentReceipts = summary?.recentReceipts ?? [];
 
   return (
@@ -66,9 +53,15 @@ export default function MemberDashboardPage() {
               <span className="rounded-full bg-white/15 px-3 py-0.5 text-xs font-medium text-emerald-100">
                 {member?.memberCode ?? t("memberPages.dashboard.memberFallback")}
               </span>
-              <span className="text-xs text-[#C9A227] font-semibold">
-                {locale === "ta" ? "ஸ்ரீ ராமஜெயம்" : "Sri Ramajeyam"}
-              </span>
+              <div className="flex items-center gap-2">
+                <RealtimeStatusBadge
+                  state={overviewQuery.connectionState}
+                  className="bg-white/10 border-white/20 text-white dark:bg-white/10 dark:border-white/20 dark:text-white"
+                />
+                <span className="text-xs text-[#C9A227] font-semibold">
+                  {locale === "ta" ? "ஸ்ரீ ராமஜெயம்" : "Sri Ramajeyam"}
+                </span>
+              </div>
             </div>
             <h2 className="text-xl font-bold">
               {t("dashboard.welcomeMember")}, {member?.name ?? t("memberPages.dashboard.memberFallback")}
@@ -167,12 +160,7 @@ export default function MemberDashboardPage() {
               </Link>
             </CardHeader>
             <CardContent className="space-y-2">
-              {upcomingQuery.isError ? (
-                <ErrorState
-                  error={upcomingQuery.error}
-                  onRetry={() => void upcomingQuery.refetch()}
-                />
-              ) : upcomingQuery.isLoading ? (
+              {loading ? (
                 <LoadingState rows={3} />
               ) : upcoming.length === 0 ? (
                 <EmptyState

@@ -1809,4 +1809,96 @@ export interface ReconciliationSummary {
   cutoffDate: string;
 }
 
+export interface MemberSearchItem {
+  id: string;
+  memberCode: string;
+  name: string;
+  phoneNumber: string;
+  status: BackendMemberStatus;
+  existingGroupEnrollmentCount: number;
+}
+
+export interface MemberSearchPage {
+  items: MemberSearchItem[];
+  nextCursor: string | null;
+  hasMore: boolean;
+  limit: number;
+}
+
+export interface BulkEnrollmentMemberItemPayload {
+  memberId: string;
+  chitCount: number;
+  joiningMonthNumber: number;
+  enrolledAt?: string;
+}
+
+export interface BulkCreateEnrollmentPayload {
+  members: BulkEnrollmentMemberItemPayload[];
+}
+
+export interface BulkCreatedEnrollmentRef {
+  memberId: string;
+  enrollmentId: string;
+  enrollmentCode: string;
+  enrollmentNumber: number;
+  joiningMonthNumber: number;
+}
+
+export interface BulkEnrollmentResult {
+  groupId: string;
+  groupName: string;
+  membersProcessed: number;
+  enrollmentsCreated: number;
+  obligationsCreated: number;
+  createdEnrollments: BulkCreatedEnrollmentRef[];
+}
+
+export interface AdminDashboardGroupOption {
+  id: string;
+  groupCode: string;
+  name: string;
+  type: BackendGroupType;
+  status: BackendGroupStatus;
+}
+
+export interface AdminDashboardRecentTxRow {
+  id: string;
+  transactionCode: string;
+  transactionType: string;
+  effectiveDate: string;
+  postedAt: string;
+  referenceType: string;
+  referenceId: string;
+  groupId: string | null;
+  groupCode: string | null;
+  groupName: string | null;
+  termId: string | null;
+  totalAmountPaise: number;
+  isReversal: boolean;
+}
+
+export interface AdminDashboardOverview {
+  version: number;
+  generatedAt: string;
+  asOfDate: string;
+  filters: Record<string, unknown>;
+  groupOptions: AdminDashboardGroupOption[];
+  operationalSummary: ReportEnvelope<AdminOperationalSummary, AdminOperationalSummary>;
+  financialSummary: ReportEnvelope<AdminFinancialSummary, AdminFinancialSummary>;
+  collectionTrends: ReportEnvelope<Record<string, unknown>, CollectionTrendPoint>;
+  cashFlowTrends: ReportEnvelope<Record<string, unknown>, CashFlowTrendPoint>;
+  incomeExpenseTrends: ReportEnvelope<Record<string, unknown>, IncomeExpenseTrendPoint>;
+  actionItems: ReportEnvelope<AdminActionItemsSummary, AdminActionItemRow>;
+  recentTransactions: ReportEnvelope<Record<string, unknown>, AdminDashboardRecentTxRow>;
+}
+
+export interface MemberDashboardOverview {
+  version: number;
+  generatedAt: string;
+  asOfDate: string;
+  summary: ReportEnvelope<MemberDashboardSummary, MemberDashboardSummary>;
+  upcomingPayments: ReportEnvelope<Record<string, unknown>, MemberUpcomingPaymentRow>;
+  recentTransactions: ReportEnvelope<Record<string, unknown>, MemberRecentTransactionRow>;
+}
+
 export type AnyReportEnvelope = ReportEnvelope<Record<string, unknown>, Record<string, unknown>>;

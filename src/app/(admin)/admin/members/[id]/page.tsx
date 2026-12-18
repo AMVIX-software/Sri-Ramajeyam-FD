@@ -1,14 +1,17 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { Suspense, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ColumnDef } from "@tanstack/react-table";
 import { Download, Edit3, FileText, KeyRound, ShieldCheck } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { AdminShell } from "@/components/layouts/AdminShell";
 import { EmptyState, ErrorState, LoadingState } from "@/components/common/CommonUi";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { DataTable, DataTableColumnHeader } from "@/components/tables";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Label, Modal } from "@/components/ui/primitives";
 import { membersService } from "@/services/members.service";
 import { collectionsService, paymentsService } from "@/services/collections.service";
@@ -18,10 +21,15 @@ import { receiptsService } from "@/services/receipts.service";
 import { auditService, reportsService } from "@/services/reports.service";
 import { getErrorMessage } from "@/services/api-client";
 import { queryKeys } from "@/hooks/queries/query-keys";
+import { useUrlTabs } from "@/hooks/useUrlTabs";
 import { formatDateDDMMYYYY, formatDateTimeIST, formatPaiseToINR, normalizeIndianPhoneToE164, triggerBlobDownload } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import { useAppPreferences } from "@/i18n/I18nContext";
-import type { BackendMemberStatus, ReportExportFormat } from "@/types/backend";
+import type {
+  BackendMemberStatus,
+  CollectionItemView,
+  ReportExportFormat,
+  SafePayment,
+} from "@/types/backend";
 
 const TABS = [
   { id: "overview", labelKey: "adminCore.memberDetail.tabs.overview" },
@@ -36,14 +44,18 @@ const TABS = [
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
+const MEMBER_TAB_IDS: readonly TabId[] = TABS.map((t) => t.id);
 
-export default function AdminMemberDetailsPage() {
+function AdminMemberDetailsContent() {
   const { t, hasKey } = useAppPreferences();
   const params = useParams<{ id: string }>();
   const memberId = params.id;
   const queryClient = useQueryClient();
 
-  const [activeTab, setActiveTab] = useState<TabId>("overview");
+  const { activeTab, setActiveTab } = useUrlTabs<TabId>({
+    allowedTabs: MEMBER_TAB_IDS,
+    defaultTab: "overview",
+  });
   const [editOpen, setEditOpen] = useState(false);
   const [editName, setEditName] = useState("");
   const [editPhone, setEditPhone] = useState("");
@@ -175,6 +187,150 @@ export default function AdminMemberDetailsPage() {
     }
   };
 
+  const collectionColumns = useMemo<ColumnDef<CollectionItemView, unknown>[]>(
+    () => [
+      {
+        accessorKey: "obligationCode",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t("adminCore.memberDetail.obligations.codeGroup")}
+          />
+        ),
+        cell: ({ row }) => (
+          <div>
+            <span className="font-mono">{row.original.obligationCode}</span>
+            <span className="block text-[11px] text-[var(--text-secondary)]">
+              {row.original.group?.groupCode ?? row.original.groupId} •{" "}
+              {row.original.enrollment?.enrollmentCode ?? ""}
+            </span>
+          </div>
+        ),
+      },
+      {
+        accessorKey: "monthNumber",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("common.month")} />
+        ),
+        cell: ({ row }) => (
+          <span>
+            {t("adminCore.memberDetail.monthShort", { number: String(row.original.monthNumber) })} (
+            {row.original.obligationMonth})
+          </span>
+        ),
+      },
+      {
+        accessorKey: "dueDate",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("pages.dueDate")} />
+        ),
+        cell: ({ row }) => (
+          <span className="tabular-nums">{formatDateDDMMYYYY(row.original.dueDate)}</span>
+        ),
+      },
+      {
+        accessorKey: "totalDuePaise",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t("adminCore.memberDetail.obligations.expected")}
+          />
+        ),
+        cell: ({ row }) => (
+          <span className="tabular-nums">{formatPaiseToINR(row.original.totalDuePaise)}</span>
+        ),
+      },
+      {
+        accessorKey: "paidAmountPaise",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t("adminCore.memberDetail.obligations.paid")}
+          />
+        ),
+        cell: ({ row }) => (
+          <span className="tabular-nums">{formatPaiseToINR(row.original.paidAmountPaise)}</span>
+        ),
+      },
+      {
+        accessorKey: "paymentStatus",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("common.status")} />
+        ),
+        cell: ({ row }) => (
+          <StatusBadge
+            status={row.original.isOverdue ? "OVERDUE" : row.original.paymentStatus}
+          />
+        ),
+      },
+    ],
+    [t],
+  );
+
+  const paymentColumns = useMemo<ColumnDef<SafePayment, unknown>[]>(
+    () => [
+      {
+        accessorKey: "paymentCode",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("adminCore.memberDetail.payments.code")} />
+        ),
+        cell: ({ row }) => <span className="font-mono">{row.original.paymentCode}</span>,
+      },
+      {
+        accessorKey: "paymentDate",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("common.date")} />
+        ),
+        cell: ({ row }) => (
+          <span className="tabular-nums">{formatDateDDMMYYYY(row.original.paymentDate)}</span>
+        ),
+      },
+      {
+        accessorKey: "paymentMethod",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("common.method")} />
+        ),
+        cell: ({ row }) => (
+          <span>
+            {hasKey(`methods.${row.original.paymentMethod}`)
+              ? t(`methods.${row.original.paymentMethod}`)
+              : row.original.paymentMethod}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "receivedAmountPaise",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("common.amount")} />
+        ),
+        cell: ({ row }) => (
+          <span className="font-semibold tabular-nums">
+            {formatPaiseToINR(row.original.receivedAmountPaise)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "status",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("common.status")} />
+        ),
+        cell: ({ row }) => <StatusBadge status={row.original.status} />,
+      },
+    ],
+    [hasKey, t],
+  );
+
   if (memberQuery.isLoading) {
     return (
       <AdminShell title={t("adminCore.memberDetail.title")}>
@@ -247,45 +403,38 @@ export default function AdminMemberDetailsPage() {
         </Card>
 
         {/* Tab Navigation */}
-        <div className="flex overflow-x-auto gap-1.5 border-b border-[var(--border-soft)] pb-2">
-          {TABS.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={cn(
-                "px-3.5 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-colors cursor-pointer",
-                activeTab === tab.id
-                  ? "bg-[#166534] text-white"
-                  : "text-[var(--text-secondary)] hover:bg-slate-100 dark:hover:bg-slate-800",
-              )}
-            >
-              {t(tab.labelKey)}
-            </button>
-          ))}
-        </div>
+        <Tabs value={activeTab} onValueChange={(nextTab) => setActiveTab(nextTab as TabId)}>
+          <TabsList ariaLabel={t("adminCore.memberDetail.title")}>
+            {TABS.map((tab) => (
+              <TabsTrigger key={tab.id} value={tab.id}>
+                {t(tab.labelKey)}
+              </TabsTrigger>
+            ))}
+          </TabsList>
 
-        {(() => {
-          // A failed query must never be presented as ₹0 balances or "no records".
-          const failed = [
-            collectionsQuery,
-            fundEnrollmentsQuery,
-            fundAgreementsQuery,
-            paymentsQuery,
-            payoutsQuery,
-            payoutRequestsQuery,
-            receiptsQuery,
-            statementQuery,
-            auditQuery,
-          ].find((q) => q.isError);
-          return failed ? (
-            <ErrorState
-              title={t("adminCore.memberDetail.loadFailed")}
-              error={failed.error}
-              onRetry={() => void failed.refetch()}
-            />
-          ) : null;
-        })()}
+          {(() => {
+            // A failed query must never be presented as ₹0 balances or "no records".
+            const failed = [
+              collectionsQuery,
+              fundEnrollmentsQuery,
+              fundAgreementsQuery,
+              paymentsQuery,
+              payoutsQuery,
+              payoutRequestsQuery,
+              receiptsQuery,
+              statementQuery,
+              auditQuery,
+            ].find((q) => q.isError);
+            return failed ? (
+              <ErrorState
+                title={t("adminCore.memberDetail.loadFailed")}
+                error={failed.error}
+                onRetry={() => void failed.refetch()}
+              />
+            ) : null;
+          })()}
+
+          <TabsContent value={activeTab} className="space-y-4">
 
         {activeTab === "overview" && (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -440,44 +589,17 @@ export default function AdminMemberDetailsPage() {
             <CardHeader>
               <CardTitle>{t("adminCore.memberDetail.obligations.title")}</CardTitle>
             </CardHeader>
-            <CardContent className="p-0 overflow-x-auto">
-              {collectionsQuery.isLoading ? (
-                <LoadingState rows={4} />
-              ) : (collectionsQuery.data?.data ?? []).length === 0 ? (
-                <div className="p-5 text-xs text-[var(--text-secondary)]">{t("adminCore.memberDetail.obligations.empty")}</div>
-              ) : (
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
-                      <th className="px-4 py-2.5">{t("adminCore.memberDetail.obligations.codeGroup")}</th>
-                      <th className="px-4 py-2.5">{t("common.month")}</th>
-                      <th className="px-4 py-2.5">{t("pages.dueDate")}</th>
-                      <th className="px-4 py-2.5">{t("adminCore.memberDetail.obligations.expected")}</th>
-                      <th className="px-4 py-2.5">{t("adminCore.memberDetail.obligations.paid")}</th>
-                      <th className="px-4 py-2.5">{t("common.status")}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border-soft)]">
-                    {(collectionsQuery.data?.data ?? []).map((o) => (
-                      <tr key={o.id}>
-                        <td className="px-4 py-2.5">
-                          <span className="font-mono">{o.obligationCode}</span>
-                          <span className="block text-[11px] text-[var(--text-secondary)]">
-                            {o.group?.groupCode ?? o.groupId} • {o.enrollment?.enrollmentCode ?? ""}
-                          </span>
-                        </td>
-                        <td className="px-4 py-2.5">{t("adminCore.memberDetail.monthShort", { number: String(o.monthNumber) })} ({o.obligationMonth})</td>
-                        <td className="px-4 py-2.5 tabular-nums">{formatDateDDMMYYYY(o.dueDate)}</td>
-                        <td className="px-4 py-2.5 tabular-nums">{formatPaiseToINR(o.totalDuePaise)}</td>
-                        <td className="px-4 py-2.5 tabular-nums">{formatPaiseToINR(o.paidAmountPaise)}</td>
-                        <td className="px-4 py-2.5">
-                          <StatusBadge status={o.isOverdue ? "OVERDUE" : o.paymentStatus} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+            <CardContent className="p-0">
+              <DataTable
+                columns={collectionColumns}
+                data={collectionsQuery.data?.data ?? []}
+                getRowId={(o) => o.id}
+                isLoading={collectionsQuery.isLoading}
+                isError={collectionsQuery.isError}
+                error={collectionsQuery.error}
+                onRetry={() => void collectionsQuery.refetch()}
+                emptyTitle={t("adminCore.memberDetail.obligations.empty")}
+              />
             </CardContent>
           </Card>
         )}
@@ -487,39 +609,17 @@ export default function AdminMemberDetailsPage() {
             <CardHeader>
               <CardTitle>{t("adminCore.memberDetail.payments.title")}</CardTitle>
             </CardHeader>
-            <CardContent className="p-0 overflow-x-auto">
-              {paymentsQuery.isLoading ? (
-                <LoadingState rows={4} />
-              ) : (paymentsQuery.data?.data ?? []).length === 0 ? (
-                <div className="p-5 text-xs text-[var(--text-secondary)]">{t("adminCore.memberDetail.payments.empty")}</div>
-              ) : (
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
-                      <th className="px-4 py-2.5">{t("adminCore.memberDetail.payments.code")}</th>
-                      <th className="px-4 py-2.5">{t("common.date")}</th>
-                      <th className="px-4 py-2.5">{t("common.method")}</th>
-                      <th className="px-4 py-2.5">{t("common.amount")}</th>
-                      <th className="px-4 py-2.5">{t("common.status")}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border-soft)]">
-                    {(paymentsQuery.data?.data ?? []).map((p) => (
-                      <tr key={p.id}>
-                        <td className="px-4 py-2.5 font-mono">{p.paymentCode}</td>
-                        <td className="px-4 py-2.5 tabular-nums">{formatDateDDMMYYYY(p.paymentDate)}</td>
-                        <td className="px-4 py-2.5">{hasKey(`methods.${p.paymentMethod}`) ? t(`methods.${p.paymentMethod}`) : p.paymentMethod}</td>
-                        <td className="px-4 py-2.5 font-semibold tabular-nums">
-                          {formatPaiseToINR(p.receivedAmountPaise)}
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <StatusBadge status={p.status} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+            <CardContent className="p-0">
+              <DataTable
+                columns={paymentColumns}
+                data={paymentsQuery.data?.data ?? []}
+                getRowId={(p) => p.id}
+                isLoading={paymentsQuery.isLoading}
+                isError={paymentsQuery.isError}
+                error={paymentsQuery.error}
+                onRetry={() => void paymentsQuery.refetch()}
+                emptyTitle={t("adminCore.memberDetail.payments.empty")}
+              />
             </CardContent>
           </Card>
         )}
@@ -705,6 +805,8 @@ export default function AdminMemberDetailsPage() {
             </CardContent>
           </Card>
         )}
+          </TabsContent>
+        </Tabs>
       </div>
 
       {/* Edit Modal */}
@@ -786,5 +888,19 @@ export default function AdminMemberDetailsPage() {
         </form>
       </Modal>
     </AdminShell>
+  );
+}
+
+export default function AdminMemberDetailsPage() {
+  return (
+    <Suspense
+      fallback={
+        <AdminShell title="">
+          <LoadingState rows={5} />
+        </AdminShell>
+      }
+    >
+      <AdminMemberDetailsContent />
+    </Suspense>
   );
 }

@@ -11,6 +11,8 @@ import {
 } from "@/services/api-client";
 import { authService } from "@/services/auth.service";
 import { membersService } from "@/services/members.service";
+import { useAppPreferences } from "@/i18n/I18nContext";
+import { toast } from "@/lib/toast";
 import type { BackendUserRole, MemberDetailsView, SafeUser } from "@/types/backend";
 
 export type AuthStatus = "loading" | "authenticated" | "unauthenticated";
@@ -32,6 +34,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const router = useRouter();
   const pathname = usePathname();
+  const { t } = useAppPreferences();
 
   const [status, setStatus] = useState<AuthStatus>("loading");
   const [user, setUser] = useState<SafeUser | null>(null);
@@ -95,11 +98,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         pathname.startsWith("/member") ||
         pathname.startsWith("/change-password")
       ) {
+        toast.warning(t("shared.login.sessionExpired"), { toastId: "sr-session-expired" });
         router.replace("/login?expired=1");
       }
     });
     return () => registerSessionExpiredHandler(null);
-  }, [pathname, queryClient, router]);
+  }, [pathname, queryClient, router, t]);
 
   const loginWithPassword = useCallback(
     async (phoneNumber: string, password: string): Promise<SafeUser> => {
@@ -151,6 +155,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await authService.logout();
     } finally {
+      setInMemoryAccessToken(null, true);
       setUser(null);
       setMemberProfile(null);
       setStatus("unauthenticated");

@@ -1,12 +1,19 @@
 "use client";
 
-import React, { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import React, { useMemo, useState } from "react";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ColumnDef, SortingState } from "@tanstack/react-table";
 import { Shield, UserPlus, Edit3, Power } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { AdminShell } from "@/components/layouts/AdminShell";
-import { ConfirmDialog, EmptyState, ErrorState, LoadingState } from "@/components/common/CommonUi";
+import { ConfirmDialog } from "@/components/common/CommonUi";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import {
+  DataTable,
+  DataTableColumnHeader,
+  DataTableRowActions,
+  DataTableToolbar,
+} from "@/components/tables";
 import {
   Button,
   Card,
@@ -21,18 +28,25 @@ import {
 import { usersService } from "@/services/users.service";
 import { getErrorMessage } from "@/services/api-client";
 import { queryKeys } from "@/hooks/queries/query-keys";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useAppPreferences } from "@/i18n/I18nContext";
 import { formatDateTimeIST, normalizeIndianPhoneToE164 } from "@/lib/format";
+import { buildServerPagination, resolveServerSort } from "@/lib/table-utils";
 import type { BackendUserRole, BackendUserStatus, SafeUser } from "@/types/backend";
+
+const USER_SORT_FIELDS = ["name", "createdAt"] as const;
 
 export default function AdminUsersPage() {
   const { t } = useAppPreferences();
   const queryClient = useQueryClient();
 
-  const [search, setSearch] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const debouncedSearch = useDebouncedValue(searchInput.trim(), 300);
   const [roleFilter, setRoleFilter] = useState<string>("ALL");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [sorting, setSorting] = useState<SortingState>([{ id: "createdAt", desc: true }]);
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
@@ -46,17 +60,25 @@ export default function AdminUsersPage() {
 
   const [statusTarget, setStatusTarget] = useState<SafeUser | null>(null);
 
-  const queryParams = {
-    page,
-    limit: 10,
-    search: search.trim() || undefined,
-    role: roleFilter !== "ALL" ? (roleFilter as BackendUserRole) : undefined,
-    status: statusFilter !== "ALL" ? (statusFilter as BackendUserStatus) : undefined,
-  };
+  const { sortBy, sortOrder } = resolveServerSort(sorting, USER_SORT_FIELDS, "createdAt", "desc");
+
+  const queryParams = useMemo(
+    () => ({
+      page,
+      limit,
+      search: debouncedSearch || undefined,
+      role: roleFilter !== "ALL" ? (roleFilter as BackendUserRole) : undefined,
+      status: statusFilter !== "ALL" ? (statusFilter as BackendUserStatus) : undefined,
+      sortBy,
+      sortOrder,
+    }),
+    [page, limit, debouncedSearch, roleFilter, statusFilter, sortBy, sortOrder],
+  );
 
   const usersQuery = useQuery({
     queryKey: queryKeys.users.list(queryParams),
-    queryFn: () => usersService.list(queryParams),
+    queryFn: ({ signal }) => usersService.list(queryParams, signal),
+    placeholderData: keepPreviousData,
   });
 
   const createMutation = useMutation({
@@ -107,7 +129,12 @@ export default function AdminUsersPage() {
       return usersService.updateStatus(target.id, next);
     },
     onSuccess: (updated) => {
-      toast.success(t("adminCore.users.toast.statusChanged", { name: updated.name, status: t(`status.${updated.status}`) }));
+      toast.success(
+        t("adminCore.users.toast.statusChanged", {
+          name: updated.name,
+          status: t(`status.${updated.status}`),
+        }),
+      );
       setStatusTarget(null);
       void queryClient.invalidateQueries({ queryKey: queryKeys.users.all });
     },
@@ -116,6 +143,121 @@ export default function AdminUsersPage() {
 
   const users = usersQuery.data?.data ?? [];
   const meta = usersQuery.data?.meta;
+  const hasActiveFilters = Boolean(searchInput.trim()) || roleFilter !== "ALL" || statusFilter !== "ALL";
+
+  const resetFilters = () => {
+    setSearchInput("");
+    setRoleFilter("ALL");
+    setStatusFilter("ALL");
+    setPage(1);
+  };
+
+  const columns = useMemo<ColumnDef<SafeUser, unknown>[]>(
+    () => [
+      {
+        id: "name",
+        accessorKey: "name",
+        enableSorting: true,
+        meta: { label: t("adminCore.users.cols.user") },
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("adminCore.users.cols.user")} />
+        ),
+        cell: ({ row }) => (
+          <div>
+            <span className="font-semibold block">{row.original.name}</span>
+            <span className="text-[11px] text-[var(--text-secondary)]">
+              {row.original.email ?? t("adminCore.users.noEmail")}
+            </span>
+          </div>
+        ),
+      },
+      {
+        accessorKey: "phoneNumber",
+        enableSorting: false,
+        meta: { label: t("adminCore.users.cols.mobile") },
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("adminCore.users.cols.mobile")} />
+        ),
+        cell: ({ row }) => (
+          <span className="tabular-nums font-mono text-xs">{row.original.phoneNumber}</span>
+        ),
+      },
+      {
+        accessorKey: "role",
+        enableSorting: false,
+        meta: { label: t("adminCore.users.cols.role") },
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("adminCore.users.cols.role")} />
+        ),
+        cell: ({ row }) => (
+          <div>
+            <StatusBadge status={row.original.role === "ADMIN" ? "APPROVED" : "SCHEDULED"} />
+            <span className="sr-only">{t(`adminCore.users.roles.${row.original.role}`)}</span>
+          </div>
+        ),
+      },
+      {
+        accessorKey: "status",
+        enableSorting: false,
+        meta: { label: t("common.status") },
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("common.status")} />
+        ),
+        cell: ({ row }) => <StatusBadge status={row.original.status} />,
+      },
+      {
+        id: "createdAt",
+        accessorKey: "lastLoginAt",
+        enableSorting: true,
+        meta: { label: t("adminCore.users.cols.lastLogin") },
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("adminCore.users.cols.lastLogin")} />
+        ),
+        cell: ({ row }) => (
+          <span className="text-xs tabular-nums">{formatDateTimeIST(row.original.lastLoginAt)}</span>
+        ),
+      },
+      {
+        id: "actions",
+        enableSorting: false,
+        enableHiding: false,
+        header: () => <span className="block text-right">{t("common.actions")}</span>,
+        cell: ({ row }) => {
+          const u = row.original;
+          return (
+            <DataTableRowActions
+              primary={
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setEditingUser(u);
+                      setEditName(u.name);
+                      setEditEmail(u.email ?? "");
+                    }}
+                  >
+                    <Edit3 className="h-3.5 w-3.5" /> {t("common.edit")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={u.status === "ACTIVE" ? "outline" : "primary"}
+                    onClick={() => setStatusTarget(u)}
+                  >
+                    <Power className="h-3.5 w-3.5" />{" "}
+                    {u.status === "ACTIVE"
+                      ? t("adminCore.users.deactivate")
+                      : t("adminCore.users.activate")}
+                  </Button>
+                </div>
+              }
+            />
+          );
+        },
+      },
+    ],
+    [t],
+  );
 
   return (
     <AdminShell
@@ -125,150 +267,143 @@ export default function AdminUsersPage() {
         { label: t("nav.usersPermissions") },
       ]}
     >
-      <div className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Input
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
+      <div className="space-y-4">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Shield className="h-4 w-4 text-[#166534]" />
+              <span>{t("adminCore.users.listTitle", { count: String(meta?.total ?? users.length) })}</span>
+            </CardTitle>
+            <Button size="sm" onClick={() => setCreateOpen(true)}>
+              <UserPlus className="h-4 w-4" /> {t("adminCore.users.createLogin")}
+            </Button>
+          </CardHeader>
+          <CardContent className="p-0">
+            <DataTable
+              columns={columns}
+              data={users}
+              getRowId={(u) => u.id}
+              manualSorting
+              sorting={sorting}
+              onSortingChange={(updater) => {
+                setSorting(updater);
                 setPage(1);
               }}
-              placeholder={t("adminCore.users.searchPlaceholder")}
-              className="w-56"
-            />
-            <Select
-              value={roleFilter}
-              onChange={(e) => {
-                setRoleFilter(e.target.value);
-                setPage(1);
-              }}
-              className="w-36"
-            >
-              <option value="ALL">{t("adminCore.users.allRoles")}</option>
-              <option value="ADMIN">{t("adminCore.users.roles.ADMIN")}</option>
-              <option value="MEMBER">{t("adminCore.users.roles.MEMBER")}</option>
-            </Select>
-            <Select
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value);
-                setPage(1);
-              }}
-              className="w-36"
-            >
-              <option value="ALL">{t("adminCore.users.allStatuses")}</option>
-              <option value="ACTIVE">{t("status.ACTIVE")}</option>
-              <option value="INACTIVE">{t("status.INACTIVE")}</option>
-            </Select>
-          </div>
-          <Button onClick={() => setCreateOpen(true)}>
-            <UserPlus className="h-4 w-4" /> {t("adminCore.users.createLogin")}
-          </Button>
-        </div>
-
-        {usersQuery.isError ? (
-          <ErrorState error={usersQuery.error} onRetry={() => void usersQuery.refetch()} />
-        ) : usersQuery.isLoading ? (
-          <LoadingState rows={5} />
-        ) : users.length === 0 ? (
-          <EmptyState
-            title={t("adminCore.users.emptyTitle")}
-            description={t("adminCore.users.emptyDesc")}
-            icon={Shield}
-          />
-        ) : (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Shield className="h-4 w-4 text-[#166534]" />
-                <span>{t("adminCore.users.listTitle", { count: String(meta?.total ?? users.length) })}</span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-0 overflow-x-auto">
-              <table className="w-full text-left text-xs sm:text-sm">
-                <thead>
-                  <tr className="border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
-                    <th className="px-5 py-3">{t("adminCore.users.cols.user")}</th>
-                    <th className="px-4 py-3">{t("adminCore.users.cols.mobile")}</th>
-                    <th className="px-4 py-3">{t("adminCore.users.cols.role")}</th>
-                    <th className="px-4 py-3">{t("common.status")}</th>
-                    <th className="px-4 py-3">{t("adminCore.users.cols.lastLogin")}</th>
-                    <th className="px-5 py-3 text-right">{t("common.actions")}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border-soft)]">
-                  {users.map((u) => (
-                    <tr key={u.id}>
-                      <td className="px-5 py-3">
-                        <span className="font-semibold block">{u.name}</span>
-                        <span className="text-[11px] text-[var(--text-secondary)]">
-                          {u.email ?? t("adminCore.users.noEmail")}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 tabular-nums font-mono text-xs">{u.phoneNumber}</td>
-                      <td className="px-4 py-3">
-                        <StatusBadge status={u.role === "ADMIN" ? "APPROVED" : "SCHEDULED"} />
-                        <span className="sr-only">{t(`adminCore.users.roles.${u.role}`)}</span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <StatusBadge status={u.status} />
-                      </td>
-                      <td className="px-4 py-3 text-xs tabular-nums">
-                        {formatDateTimeIST(u.lastLoginAt)}
-                      </td>
-                      <td className="px-5 py-3 text-right space-x-2 whitespace-nowrap">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setEditingUser(u);
-                            setEditName(u.name);
-                            setEditEmail(u.email ?? "");
+              pagination={buildServerPagination(
+                meta,
+                page,
+                limit,
+                setPage,
+                (nextLimit) => {
+                  setLimit(nextLimit);
+                  setPage(1);
+                },
+                [10, 20, 50],
+              )}
+              isLoading={usersQuery.isLoading}
+              isFetching={usersQuery.isFetching}
+              isError={usersQuery.isError}
+              error={usersQuery.error}
+              onRetry={() => void usersQuery.refetch()}
+              emptyIcon={Shield}
+              emptyTitle={t("adminCore.users.emptyTitle")}
+              emptyDescription={t("adminCore.users.emptyDesc")}
+              hasActiveFilters={hasActiveFilters}
+              onResetFilters={resetFilters}
+              renderToolbar={(table) => (
+                <div className="px-4 pt-4">
+                  <DataTableToolbar
+                    table={table}
+                    searchValue={searchInput}
+                    onSearchChange={(val) => {
+                      setSearchInput(val);
+                      setPage(1);
+                    }}
+                    searchPlaceholder={t("adminCore.users.searchPlaceholder")}
+                    showColumnVisibility
+                    hasActiveFilters={hasActiveFilters}
+                    onResetFilters={resetFilters}
+                    filters={
+                      <>
+                        <Select
+                          value={roleFilter}
+                          aria-label={t("adminCore.users.cols.role")}
+                          onChange={(e) => {
+                            setRoleFilter(e.target.value);
+                            setPage(1);
                           }}
+                          className="w-36"
                         >
-                          <Edit3 className="h-3.5 w-3.5" /> {t("common.edit")}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant={u.status === "ACTIVE" ? "outline" : "primary"}
-                          onClick={() => setStatusTarget(u)}
+                          <option value="ALL">{t("adminCore.users.allRoles")}</option>
+                          <option value="ADMIN">{t("adminCore.users.roles.ADMIN")}</option>
+                          <option value="MEMBER">{t("adminCore.users.roles.MEMBER")}</option>
+                        </Select>
+                        <Select
+                          value={statusFilter}
+                          aria-label={t("common.status")}
+                          onChange={(e) => {
+                            setStatusFilter(e.target.value);
+                            setPage(1);
+                          }}
+                          className="w-36"
                         >
-                          <Power className="h-3.5 w-3.5" />{" "}
-                          {u.status === "ACTIVE" ? t("adminCore.users.deactivate") : t("adminCore.users.activate")}
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </CardContent>
-          </Card>
-        )}
-
-        {meta && meta.totalPages > 1 && (
-          <div className="flex items-center justify-end gap-2 text-xs">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => p - 1)}
-            >
-              {t("common.prev")}
-            </Button>
-            <span>
-              {t("common.pageOf", { page: String(meta.page), total: String(meta.totalPages) })}
-            </span>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={page >= meta.totalPages}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              {t("common.next")}
-            </Button>
-          </div>
-        )}
+                          <option value="ALL">{t("adminCore.users.allStatuses")}</option>
+                          <option value="ACTIVE">{t("status.ACTIVE")}</option>
+                          <option value="INACTIVE">{t("status.INACTIVE")}</option>
+                        </Select>
+                      </>
+                    }
+                  />
+                </div>
+              )}
+              mobileCardRender={(u) => (
+                <div className="space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-sm truncate">{u.name}</p>
+                      <p className="text-xs text-[var(--text-secondary)] truncate">
+                        {u.email ?? t("adminCore.users.noEmail")}
+                      </p>
+                      <p className="text-xs font-mono tabular-nums mt-0.5">{u.phoneNumber}</p>
+                    </div>
+                    <div className="flex flex-col items-end gap-1">
+                      <StatusBadge status={u.status} />
+                      <StatusBadge status={u.role === "ADMIN" ? "APPROVED" : "SCHEDULED"} />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-soft)] text-xs">
+                    <span className="text-[var(--text-secondary)] tabular-nums">
+                      {formatDateTimeIST(u.lastLoginAt)}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setEditingUser(u);
+                          setEditName(u.name);
+                          setEditEmail(u.email ?? "");
+                        }}
+                      >
+                        <Edit3 className="h-3.5 w-3.5" /> {t("common.edit")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant={u.status === "ACTIVE" ? "outline" : "primary"}
+                        onClick={() => setStatusTarget(u)}
+                      >
+                        <Power className="h-3.5 w-3.5" />{" "}
+                        {u.status === "ACTIVE"
+                          ? t("adminCore.users.deactivate")
+                          : t("adminCore.users.activate")}
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            />
+          </CardContent>
+        </Card>
       </div>
 
       {/* Create Member User Modal */}
@@ -389,13 +524,20 @@ export default function AdminUsersPage() {
         open={Boolean(statusTarget)}
         onClose={() => setStatusTarget(null)}
         onConfirm={() => statusTarget && statusMutation.mutate(statusTarget)}
-        title={statusTarget?.status === "ACTIVE" ? t("adminCore.users.confirm.deactivateTitle") : t("adminCore.users.confirm.activateTitle")}
+        title={
+          statusTarget?.status === "ACTIVE"
+            ? t("adminCore.users.confirm.deactivateTitle")
+            : t("adminCore.users.confirm.activateTitle")
+        }
         description={t("adminCore.users.confirm.desc")}
         details={
           statusTarget
             ? [
                 { label: t("adminCore.users.cols.user"), value: statusTarget.name },
-                { label: t("adminCore.users.cols.role"), value: t(`adminCore.users.roles.${statusTarget.role}`) },
+                {
+                  label: t("adminCore.users.cols.role"),
+                  value: t(`adminCore.users.roles.${statusTarget.role}`),
+                },
                 {
                   label: t("adminCore.users.confirm.targetStatus"),
                   value: statusTarget.status === "ACTIVE" ? t("status.INACTIVE") : t("status.ACTIVE"),
@@ -404,7 +546,11 @@ export default function AdminUsersPage() {
             : undefined
         }
         confirmVariant={statusTarget?.status === "ACTIVE" ? "danger" : "primary"}
-        confirmLabel={statusTarget?.status === "ACTIVE" ? t("adminCore.users.deactivate") : t("adminCore.users.activate")}
+        confirmLabel={
+          statusTarget?.status === "ACTIVE"
+            ? t("adminCore.users.deactivate")
+            : t("adminCore.users.activate")
+        }
         loading={statusMutation.isPending}
       />
     </AdminShell>

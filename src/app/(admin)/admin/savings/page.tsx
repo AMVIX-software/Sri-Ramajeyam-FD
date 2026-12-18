@@ -1,17 +1,18 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AdminShell } from "@/components/layouts/AdminShell";
 import { ErrorState, LoadingState } from "@/components/common/CommonUi";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FundChitGroupsTermsPanel } from "@/features/fund-chit/FundChitGroupsTermsPanel";
 import { FundChitEnrollmentsCollectionsPanel } from "@/features/fund-chit/FundChitEnrollmentsCollectionsPanel";
 import { FundChitFinancingPanel } from "@/features/fund-chit/FundChitFinancingPanel";
 import { FundChitMaturityExpensesPanel } from "@/features/fund-chit/FundChitMaturityExpensesPanel";
 import { fundChitService } from "@/services/fund-chit.service";
 import { queryKeys } from "@/hooks/queries/query-keys";
+import { useUrlTabs } from "@/hooks/useUrlTabs";
 import { useAppPreferences } from "@/i18n/I18nContext";
-import { cn } from "@/lib/utils";
 
 const FUND_TABS = [
   { id: "terms", labelKey: "fundChitAdmin.page.tabs.terms" },
@@ -21,10 +22,14 @@ const FUND_TABS = [
 ] as const;
 
 type FundTab = (typeof FUND_TABS)[number]["id"];
+const FUND_TAB_IDS: readonly FundTab[] = FUND_TABS.map((tab) => tab.id);
 
-export default function AdminFundChitPage() {
+function AdminFundChitContent() {
   const { t } = useAppPreferences();
-  const [activeTab, setActiveTab] = useState<FundTab>("terms");
+  const { activeTab, setActiveTab } = useUrlTabs<FundTab>({
+    allowedTabs: FUND_TAB_IDS,
+    defaultTab: "terms",
+  });
   const [selectedGroupId, setSelectedGroupId] = useState("");
   const [selectedTermId, setSelectedTermId] = useState("");
 
@@ -65,49 +70,55 @@ export default function AdminFundChitPage() {
           <strong>{t("status.MONTHLY")}</strong> {t("fundChitAdmin.page.bannerSuffix")}
         </div>
 
-        <div className="flex overflow-x-auto gap-1.5 border-b border-[var(--border-soft)] pb-2">
-          {FUND_TABS.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={cn(
-                "px-3.5 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap cursor-pointer transition-colors",
-                activeTab === tab.id
-                  ? "bg-[#166534] text-white"
-                  : "text-[var(--text-secondary)] hover:bg-slate-100 dark:hover:bg-slate-800",
-              )}
-            >
-              {t(tab.labelKey)}
-            </button>
-          ))}
-        </div>
+        <Tabs value={activeTab} onValueChange={(nextTab) => setActiveTab(nextTab as FundTab)}>
+          <TabsList ariaLabel={t("nav.savings")}>
+            {FUND_TABS.map((tab) => (
+              <TabsTrigger key={tab.id} value={tab.id}>
+                {t(tab.labelKey)}
+              </TabsTrigger>
+            ))}
+          </TabsList>
 
-        {groupsQuery.isLoading ? (
-          <LoadingState rows={4} />
-        ) : groupsQuery.isError ? (
-          <ErrorState error={groupsQuery.error} onRetry={() => void groupsQuery.refetch()} />
-        ) : (
-          <>
-            {activeTab === "terms" && (
-              <FundChitGroupsTermsPanel
-                groups={groups}
-                selectedGroupId={selectedGroupId}
-                onSelectGroup={handleSelectGroup}
-                selectedTermId={selectedTermId}
-                onSelectTerm={setSelectedTermId}
-              />
-            )}
-            {activeTab === "collections" && (
-              <FundChitEnrollmentsCollectionsPanel termId={selectedTermId} />
-            )}
-            {activeTab === "financing" && <FundChitFinancingPanel termId={selectedTermId} />}
-            {activeTab === "maturity" && (
-              <FundChitMaturityExpensesPanel termId={selectedTermId} />
-            )}
-          </>
-        )}
+          {groupsQuery.isLoading ? (
+            <LoadingState rows={4} />
+          ) : groupsQuery.isError ? (
+            <ErrorState error={groupsQuery.error} onRetry={() => void groupsQuery.refetch()} />
+          ) : (
+            <TabsContent value={activeTab}>
+              {activeTab === "terms" && (
+                <FundChitGroupsTermsPanel
+                  groups={groups}
+                  selectedGroupId={selectedGroupId}
+                  onSelectGroup={handleSelectGroup}
+                  selectedTermId={selectedTermId}
+                  onSelectTerm={setSelectedTermId}
+                />
+              )}
+              {activeTab === "collections" && (
+                <FundChitEnrollmentsCollectionsPanel termId={selectedTermId} />
+              )}
+              {activeTab === "financing" && <FundChitFinancingPanel termId={selectedTermId} />}
+              {activeTab === "maturity" && (
+                <FundChitMaturityExpensesPanel termId={selectedTermId} />
+              )}
+            </TabsContent>
+          )}
+        </Tabs>
       </div>
     </AdminShell>
+  );
+}
+
+export default function AdminFundChitPage() {
+  return (
+    <Suspense
+      fallback={
+        <AdminShell title="">
+          <LoadingState rows={4} />
+        </AdminShell>
+      }
+    >
+      <AdminFundChitContent />
+    </Suspense>
   );
 }

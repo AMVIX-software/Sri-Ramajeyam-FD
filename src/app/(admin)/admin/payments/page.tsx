@@ -2,21 +2,28 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "@/lib/toast";
 import { Plus, RotateCcw, Eye, History } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { AdminShell } from "@/components/layouts/AdminShell";
-import { ConfirmDialog, EmptyState, ErrorState, LoadingState } from "@/components/common/CommonUi";
+import { ConfirmDialog, ErrorState, LoadingState } from "@/components/common/CommonUi";
 import { StatusBadge } from "@/components/common/StatusBadge";
-import { DataTable } from "@/components/tables/DataTable";
+import {
+  DataTable,
+  DataTableColumnHeader,
+  DataTableRowActions,
+  DataTableToolbar,
+} from "@/components/tables";
 import { Button, Card, CardContent, Input, Label, Modal, Select } from "@/components/ui/primitives";
 import { paymentsService } from "@/services/collections.service";
 import { groupsService } from "@/services/groups.service";
 import { getErrorMessage } from "@/services/api-client";
 import { queryKeys } from "@/hooks/queries/query-keys";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useAppPreferences } from "@/i18n/I18nContext";
 import { formatDateDDMMYYYY, formatPaiseToINR, generateIdempotencyKey } from "@/lib/format";
+import { buildServerPagination } from "@/lib/table-utils";
 import type { BackendPaymentMethod, BackendPaymentStatus, SafePayment } from "@/types/backend";
 
 export default function AdminPaymentsPage() {
@@ -26,8 +33,10 @@ export default function AdminPaymentsPage() {
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [groupFilter, setGroupFilter] = useState<string>("ALL");
   const [methodFilter, setMethodFilter] = useState<string>("ALL");
-  const [search, setSearch] = useState<string>("");
+  const [searchInput, setSearchInput] = useState<string>("");
+  const debouncedSearch = useDebouncedValue(searchInput.trim(), 300);
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
 
   const [detailPaymentId, setDetailPaymentId] = useState<string | null>(null);
   const [reversing, setReversing] = useState<SafePayment | null>(null);
@@ -39,18 +48,22 @@ export default function AdminPaymentsPage() {
     queryFn: () => groupsService.list({ limit: 100 }),
   });
 
-  const queryParams = {
-    page,
-    limit: 20,
-    groupId: groupFilter !== "ALL" ? groupFilter : undefined,
-    status: statusFilter !== "ALL" ? (statusFilter as BackendPaymentStatus) : undefined,
-    paymentMethod: methodFilter !== "ALL" ? (methodFilter as BackendPaymentMethod) : undefined,
-    search: search.trim() || undefined,
-  };
+  const queryParams = useMemo(
+    () => ({
+      page,
+      limit,
+      groupId: groupFilter !== "ALL" ? groupFilter : undefined,
+      status: statusFilter !== "ALL" ? (statusFilter as BackendPaymentStatus) : undefined,
+      paymentMethod: methodFilter !== "ALL" ? (methodFilter as BackendPaymentMethod) : undefined,
+      search: debouncedSearch || undefined,
+    }),
+    [page, limit, groupFilter, statusFilter, methodFilter, debouncedSearch],
+  );
 
   const paymentsQuery = useQuery({
     queryKey: queryKeys.payments.list(queryParams),
-    queryFn: () => paymentsService.list(queryParams),
+    queryFn: ({ signal }) => paymentsService.list(queryParams, signal),
+    placeholderData: keepPreviousData,
   });
 
   const detailQuery = useQuery({
@@ -92,11 +105,31 @@ export default function AdminPaymentsPage() {
     return m;
   }, [groupsQuery.data]);
 
+  const payments = paymentsQuery.data?.data ?? [];
+  const meta = paymentsQuery.data?.meta;
+  const hasActiveFilters =
+    Boolean(searchInput.trim()) ||
+    groupFilter !== "ALL" ||
+    statusFilter !== "ALL" ||
+    methodFilter !== "ALL";
+
+  const resetFilters = () => {
+    setSearchInput("");
+    setGroupFilter("ALL");
+    setStatusFilter("ALL");
+    setMethodFilter("ALL");
+    setPage(1);
+  };
+
   const columns = useMemo<ColumnDef<SafePayment, unknown>[]>(
     () => [
       {
         accessorKey: "paymentCode",
-        header: () => t("adminOps.payments.paymentCode"),
+        enableSorting: false,
+        meta: { label: t("adminOps.payments.paymentCode") },
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("adminOps.payments.paymentCode")} />
+        ),
         cell: ({ row }) => (
           <div>
             <span className="font-mono font-semibold text-xs block">{row.original.paymentCode}</span>
@@ -108,14 +141,22 @@ export default function AdminPaymentsPage() {
       },
       {
         accessorKey: "groupId",
-        header: () => t("common.group"),
+        enableSorting: false,
+        meta: { label: t("common.group") },
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("common.group")} />
+        ),
         cell: ({ row }) => (
           <span className="text-xs">{groupMap.get(row.original.groupId) ?? row.original.groupId}</span>
         ),
       },
       {
         accessorKey: "receivedAmountPaise",
-        header: () => t("common.amount"),
+        enableSorting: false,
+        meta: { label: t("common.amount") },
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("common.amount")} />
+        ),
         cell: ({ row }) => (
           <span className="tabular-nums font-bold">
             {formatPaiseToINR(row.original.receivedAmountPaise)}
@@ -124,7 +165,11 @@ export default function AdminPaymentsPage() {
       },
       {
         accessorKey: "paymentMethod",
-        header: () => t("common.method"),
+        enableSorting: false,
+        meta: { label: t("common.method") },
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("common.method")} />
+        ),
         cell: ({ row }) => (
           <div>
             <span className="text-xs">{t(`methods.${row.original.paymentMethod}`)}</span>
@@ -138,40 +183,46 @@ export default function AdminPaymentsPage() {
       },
       {
         accessorKey: "status",
-        header: () => t("common.status"),
+        enableSorting: false,
+        meta: { label: t("common.status") },
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("common.status")} />
+        ),
         cell: ({ row }) => <StatusBadge status={row.original.status} />,
       },
       {
         id: "actions",
-        header: () => t("common.actions"),
         enableSorting: false,
+        enableHiding: false,
+        header: () => <span className="block text-right">{t("common.actions")}</span>,
         cell: ({ row }) => (
-          <div className="flex items-center gap-1.5 whitespace-nowrap">
-            <Button size="sm" variant="outline" onClick={() => setDetailPaymentId(row.original.id)}>
-              <Eye className="h-3.5 w-3.5" /> {t("common.details")}
-            </Button>
-            {row.original.status === "CONFIRMED" && (
-              <Button
-                size="sm"
-                variant="danger"
-                onClick={() => {
-                  setReversing(row.original);
-                  setReverseReason("");
-                  setReverseIdempotencyKey(generateIdempotencyKey("rev"));
-                }}
-              >
-                <RotateCcw className="h-3.5 w-3.5" /> {t("pages.reverse")}
-              </Button>
-            )}
-          </div>
+          <DataTableRowActions
+            primary={
+              <div className="flex items-center gap-1.5">
+                <Button size="sm" variant="outline" onClick={() => setDetailPaymentId(row.original.id)}>
+                  <Eye className="h-3.5 w-3.5" /> {t("common.details")}
+                </Button>
+                {row.original.status === "CONFIRMED" && (
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    onClick={() => {
+                      setReversing(row.original);
+                      setReverseReason("");
+                      setReverseIdempotencyKey(generateIdempotencyKey("rev"));
+                    }}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" /> {t("pages.reverse")}
+                  </Button>
+                )}
+              </div>
+            }
+          />
         ),
       },
     ],
     [groupMap, t],
   );
-
-  const payments = paymentsQuery.data?.data ?? [];
-  const meta = paymentsQuery.data?.meta;
 
   return (
     <AdminShell
@@ -181,102 +232,147 @@ export default function AdminPaymentsPage() {
         { label: t("nav.paymentHistory") },
       ]}
     >
-      <div className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Input
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              placeholder={t("adminOps.payments.searchPlaceholder")}
-              className="w-48"
+      <div className="space-y-4">
+        <Card>
+          <CardContent className="p-0">
+            <DataTable
+              columns={columns}
+              data={payments}
+              getRowId={(p) => p.id}
+              manualSorting
+              pagination={buildServerPagination(
+                meta,
+                page,
+                limit,
+                setPage,
+                (nextLimit) => {
+                  setLimit(nextLimit);
+                  setPage(1);
+                },
+                [10, 20, 50],
+              )}
+              isLoading={paymentsQuery.isLoading}
+              isFetching={paymentsQuery.isFetching}
+              isError={paymentsQuery.isError}
+              error={paymentsQuery.error}
+              onRetry={() => void paymentsQuery.refetch()}
+              emptyIcon={History}
+              emptyTitle={t("adminOps.payments.emptyTitle")}
+              emptyDescription={t("adminOps.payments.emptyDescription")}
+              hasActiveFilters={hasActiveFilters}
+              onResetFilters={resetFilters}
+              renderToolbar={(table) => (
+                <div className="px-4 pt-4">
+                  <DataTableToolbar
+                    table={table}
+                    searchValue={searchInput}
+                    onSearchChange={(val) => {
+                      setSearchInput(val);
+                      setPage(1);
+                    }}
+                    searchPlaceholder={t("adminOps.payments.searchPlaceholder")}
+                    showColumnVisibility
+                    hasActiveFilters={hasActiveFilters}
+                    onResetFilters={resetFilters}
+                    filters={
+                      <>
+                        <Select
+                          value={groupFilter}
+                          aria-label={t("adminOps.payments.allGroups")}
+                          onChange={(e) => {
+                            setGroupFilter(e.target.value);
+                            setPage(1);
+                          }}
+                          className="w-full sm:w-48"
+                        >
+                          <option value="ALL">{t("adminOps.payments.allGroups")}</option>
+                          {(groupsQuery.data?.data ?? []).map((g) => (
+                            <option key={g.id} value={g.id}>
+                              {g.groupCode} — {g.name}
+                            </option>
+                          ))}
+                        </Select>
+                        <Select
+                          value={statusFilter}
+                          aria-label={t("adminOps.payments.allStatuses")}
+                          onChange={(e) => {
+                            setStatusFilter(e.target.value);
+                            setPage(1);
+                          }}
+                          className="w-full sm:w-40"
+                        >
+                          <option value="ALL">{t("adminOps.payments.allStatuses")}</option>
+                          <option value="CONFIRMED">{t("status.CONFIRMED")}</option>
+                          <option value="REVERSED">{t("status.REVERSED")}</option>
+                        </Select>
+                        <Select
+                          value={methodFilter}
+                          aria-label={t("adminOps.payments.allMethods")}
+                          onChange={(e) => {
+                            setMethodFilter(e.target.value);
+                            setPage(1);
+                          }}
+                          className="w-full sm:w-36"
+                        >
+                          <option value="ALL">{t("adminOps.payments.allMethods")}</option>
+                          <option value="CASH">{t("methods.CASH")}</option>
+                          <option value="UPI">{t("methods.UPI")}</option>
+                          <option value="BANK_TRANSFER">{t("methods.BANK_TRANSFER")}</option>
+                        </Select>
+                      </>
+                    }
+                    actions={
+                      <Link href="/admin/payments/record">
+                        <Button size="sm">
+                          <Plus className="h-4 w-4" /> {t("adminOps.payments.recordPayment")}
+                        </Button>
+                      </Link>
+                    }
+                  />
+                </div>
+              )}
+              mobileCardRender={(p) => (
+                <div className="space-y-2.5 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="font-mono font-semibold">{p.paymentCode}</span>
+                      <p className="text-[var(--text-secondary)]">
+                        {groupMap.get(p.groupId) ?? p.groupId}
+                      </p>
+                      <p className="text-[var(--text-secondary)]">
+                        {formatDateDDMMYYYY(p.paymentDate)} • {t(`methods.${p.paymentMethod}`)}
+                      </p>
+                    </div>
+                    <div className="text-right space-y-1">
+                      <p className="font-bold tabular-nums text-sm">
+                        {formatPaiseToINR(p.receivedAmountPaise)}
+                      </p>
+                      <StatusBadge status={p.status} />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
+                    <Button size="sm" variant="outline" onClick={() => setDetailPaymentId(p.id)}>
+                      <Eye className="h-3.5 w-3.5" /> {t("common.details")}
+                    </Button>
+                    {p.status === "CONFIRMED" && (
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        onClick={() => {
+                          setReversing(p);
+                          setReverseReason("");
+                          setReverseIdempotencyKey(generateIdempotencyKey("rev"));
+                        }}
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" /> {t("pages.reverse")}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              )}
             />
-            <Select
-              value={groupFilter}
-              onChange={(e) => {
-                setGroupFilter(e.target.value);
-                setPage(1);
-              }}
-              className="w-48"
-            >
-              <option value="ALL">{t("adminOps.payments.allGroups")}</option>
-              {(groupsQuery.data?.data ?? []).map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.groupCode} — {g.name}
-                </option>
-              ))}
-            </Select>
-            <Select
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value);
-                setPage(1);
-              }}
-              className="w-40"
-            >
-              <option value="ALL">{t("adminOps.payments.allStatuses")}</option>
-              <option value="CONFIRMED">{t("status.CONFIRMED")}</option>
-              <option value="REVERSED">{t("status.REVERSED")}</option>
-            </Select>
-            <Select
-              value={methodFilter}
-              onChange={(e) => {
-                setMethodFilter(e.target.value);
-                setPage(1);
-              }}
-              className="w-36"
-            >
-              <option value="ALL">{t("adminOps.payments.allMethods")}</option>
-              <option value="CASH">{t("methods.CASH")}</option>
-              <option value="UPI">{t("methods.UPI")}</option>
-              <option value="BANK_TRANSFER">{t("methods.BANK_TRANSFER")}</option>
-            </Select>
-          </div>
-          <Link href="/admin/payments/record">
-            <Button>
-              <Plus className="h-4 w-4" /> {t("adminOps.payments.recordPayment")}
-            </Button>
-          </Link>
-        </div>
-
-        {paymentsQuery.isError ? (
-          <ErrorState error={paymentsQuery.error} onRetry={() => void paymentsQuery.refetch()} />
-        ) : paymentsQuery.isLoading ? (
-          <LoadingState rows={6} />
-        ) : payments.length === 0 ? (
-          <EmptyState
-            title={t("adminOps.payments.emptyTitle")}
-            description={t("adminOps.payments.emptyDescription")}
-            icon={History}
-          />
-        ) : (
-          <Card>
-            <CardContent className="p-0">
-              <DataTable columns={columns} data={payments} />
-            </CardContent>
-          </Card>
-        )}
-
-        {meta && meta.totalPages > 1 && (
-          <div className="flex items-center justify-end gap-2 text-xs">
-            <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-              {t("common.prev")}
-            </Button>
-            <span>
-              {t("common.pageOf", { page: meta.page, total: meta.totalPages })}
-            </span>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={page >= meta.totalPages}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              {t("common.next")}
-            </Button>
-          </div>
-        )}
+          </CardContent>
+        </Card>
       </div>
 
       {/* Allocation Detail Modal */}

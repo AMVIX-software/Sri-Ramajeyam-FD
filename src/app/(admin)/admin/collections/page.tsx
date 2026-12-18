@@ -2,19 +2,20 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "@/lib/toast";
 import { Plus, IndianRupee, CalendarCheck2 } from "lucide-react";
-import type { ColumnDef } from "@tanstack/react-table";
+import type { ColumnDef, SortingState } from "@tanstack/react-table";
 import { AdminShell } from "@/components/layouts/AdminShell";
-import { ConfirmDialog, EmptyState, ErrorState, LoadingState } from "@/components/common/CommonUi";
+import { ConfirmDialog } from "@/components/common/CommonUi";
 import { StatusBadge } from "@/components/common/StatusBadge";
-import { DataTable } from "@/components/tables/DataTable";
+import { DataTable, DataTableColumnHeader, DataTableToolbar } from "@/components/tables";
 import { Button, Card, CardContent, Input, Label, Modal, Select } from "@/components/ui/primitives";
 import { collectionsService, obligationsService, paymentsService } from "@/services/collections.service";
 import { groupsService } from "@/services/groups.service";
 import { getErrorMessage } from "@/services/api-client";
 import { queryKeys } from "@/hooks/queries/query-keys";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useAppPreferences } from "@/i18n/I18nContext";
 import {
   formatDateDDMMYYYY,
@@ -23,11 +24,14 @@ import {
   getTodayIstDate,
   rupeesToPaise,
 } from "@/lib/format";
+import { buildServerPagination, resolveServerSort } from "@/lib/table-utils";
 import type {
   BackendPaymentMethod,
   CollectionItemView,
   ObligationPaymentStatus,
 } from "@/types/backend";
+
+const COLLECTION_SORT_FIELDS = ["dueDate", "monthNumber", "totalDuePaise", "obligationMonth"] as const;
 
 export default function AdminCollectionsPage() {
   const { t } = useAppPreferences();
@@ -36,8 +40,11 @@ export default function AdminCollectionsPage() {
   const [selectedGroupId, setSelectedGroupId] = useState<string>("ALL");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [overdueOnly, setOverdueOnly] = useState<boolean>(false);
-  const [search, setSearch] = useState<string>("");
+  const [searchInput, setSearchInput] = useState<string>("");
+  const debouncedSearch = useDebouncedValue(searchInput.trim(), 300);
+  const [sorting, setSorting] = useState<SortingState>([{ id: "dueDate", desc: false }]);
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
 
   const [payingObligation, setPayingObligation] = useState<CollectionItemView | null>(null);
   const [amountRupees, setAmountRupees] = useState<string>("");
@@ -53,18 +60,31 @@ export default function AdminCollectionsPage() {
     queryFn: () => groupsService.list({ limit: 100 }),
   });
 
-  const collectionParams = {
-    page,
-    limit: 20,
-    groupId: selectedGroupId !== "ALL" ? selectedGroupId : undefined,
-    paymentStatus: statusFilter !== "ALL" ? (statusFilter as ObligationPaymentStatus) : undefined,
-    isOverdue: overdueOnly ? true : undefined,
-    search: search.trim() || undefined,
-  };
+  const { sortBy, sortOrder } = resolveServerSort(
+    sorting,
+    COLLECTION_SORT_FIELDS,
+    "dueDate",
+    "asc",
+  );
+
+  const collectionParams = useMemo(
+    () => ({
+      page,
+      limit,
+      groupId: selectedGroupId !== "ALL" ? selectedGroupId : undefined,
+      paymentStatus: statusFilter !== "ALL" ? (statusFilter as ObligationPaymentStatus) : undefined,
+      isOverdue: overdueOnly ? true : undefined,
+      search: debouncedSearch || undefined,
+      sortBy,
+      sortOrder,
+    }),
+    [page, limit, selectedGroupId, statusFilter, overdueOnly, debouncedSearch, sortBy, sortOrder],
+  );
 
   const collectionsQuery = useQuery({
     queryKey: queryKeys.collections.list(collectionParams),
-    queryFn: () => collectionsService.list(collectionParams),
+    queryFn: ({ signal }) => collectionsService.list(collectionParams, signal),
+    placeholderData: keepPreviousData,
   });
 
   const summaryQuery = useQuery({
@@ -82,7 +102,10 @@ export default function AdminCollectionsPage() {
       obligationsService.generate(selectedGroupId !== "ALL" ? { groupId: selectedGroupId } : {}),
     onSuccess: (res) => {
       toast.success(
-        t("adminOps.collections.catchUpChecked", { created: res.createdCount, existing: res.skippedExistingCount }),
+        t("adminOps.collections.catchUpChecked", {
+          created: res.createdCount,
+          existing: res.skippedExistingCount,
+        }),
       );
       void queryClient.invalidateQueries({ queryKey: queryKeys.collections.all });
       void queryClient.invalidateQueries({ queryKey: queryKeys.obligations.all });
@@ -116,7 +139,10 @@ export default function AdminCollectionsPage() {
     },
     onSuccess: (result) => {
       toast.success(
-        t("adminOps.collections.paymentRecorded", { payment: result.payment.paymentCode, receipt: result.receipt.receiptNumber }),
+        t("adminOps.collections.paymentRecorded", {
+          payment: result.payment.paymentCode,
+          receipt: result.receipt.receiptNumber,
+        }),
       );
       setConfirmOpen(false);
       setPayingObligation(null);
@@ -150,13 +176,30 @@ export default function AdminCollectionsPage() {
   const meta = collectionsQuery.data?.meta;
   const summary = summaryQuery.data;
   const groups = groupsQuery.data?.data ?? [];
+  const hasActiveFilters =
+    Boolean(searchInput.trim()) ||
+    selectedGroupId !== "ALL" ||
+    statusFilter !== "ALL" ||
+    overdueOnly;
+
+  const resetFilters = () => {
+    setSearchInput("");
+    setSelectedGroupId("ALL");
+    setStatusFilter("ALL");
+    setOverdueOnly(false);
+    setPage(1);
+  };
 
   const columns = useMemo<ColumnDef<CollectionItemView, unknown>[]>(
     () => [
       {
         id: "member",
-        header: () => t("common.member"),
+        enableSorting: false,
         accessorFn: (o) => o.member?.name ?? o.memberId,
+        meta: { label: t("common.member") },
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("common.member")} />
+        ),
         cell: ({ row }) => (
           <div>
             <span className="font-semibold block">
@@ -170,8 +213,13 @@ export default function AdminCollectionsPage() {
         ),
       },
       {
+        id: "monthNumber",
         accessorKey: "monthNumber",
-        header: () => t("common.month"),
+        enableSorting: true,
+        meta: { label: t("common.month") },
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("common.month")} />
+        ),
         cell: ({ row }) => (
           <span className="text-xs font-medium">
             M{row.original.monthNumber} ({row.original.obligationMonth})
@@ -179,21 +227,33 @@ export default function AdminCollectionsPage() {
         ),
       },
       {
+        id: "dueDate",
         accessorKey: "dueDate",
-        header: () => t("pages.dueDate"),
+        enableSorting: true,
+        meta: { label: t("pages.dueDate") },
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("pages.dueDate")} />
+        ),
         cell: ({ row }) => (
           <span className="tabular-nums text-xs">{formatDateDDMMYYYY(row.original.dueDate)}</span>
         ),
       },
       {
+        id: "totalDuePaise",
         accessorKey: "totalDuePaise",
-        header: () => t("adminOps.collections.expected"),
+        enableSorting: true,
+        meta: { label: t("adminOps.collections.expected") },
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("adminOps.collections.expected")} />
+        ),
         cell: ({ row }) => (
           <div className="tabular-nums">
             <span className="font-semibold">{formatPaiseToINR(row.original.totalDuePaise)}</span>
             {row.original.additionalContributionPaise > 0 && (
               <span className="block text-[10px] text-[#D97706]">
-                {t("adminOps.collections.postPayoutExtra", { amount: formatPaiseToINR(row.original.additionalContributionPaise) })}
+                {t("adminOps.collections.postPayoutExtra", {
+                  amount: formatPaiseToINR(row.original.additionalContributionPaise),
+                })}
               </span>
             )}
           </div>
@@ -201,7 +261,11 @@ export default function AdminCollectionsPage() {
       },
       {
         accessorKey: "paidAmountPaise",
-        header: () => t("financial.amountPaid"),
+        enableSorting: false,
+        meta: { label: t("financial.amountPaid") },
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("financial.amountPaid")} />
+        ),
         cell: ({ row }) => (
           <span className="tabular-nums text-[#166534] font-medium">
             {formatPaiseToINR(row.original.paidAmountPaise)}
@@ -210,7 +274,11 @@ export default function AdminCollectionsPage() {
       },
       {
         accessorKey: "outstandingAmountPaise",
-        header: () => t("financial.outstandingAmount"),
+        enableSorting: false,
+        meta: { label: t("financial.outstandingAmount") },
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("financial.outstandingAmount")} />
+        ),
         cell: ({ row }) => (
           <span className="tabular-nums font-bold text-[#DC2626]">
             {formatPaiseToINR(row.original.outstandingAmountPaise)}
@@ -219,7 +287,11 @@ export default function AdminCollectionsPage() {
       },
       {
         accessorKey: "paymentStatus",
-        header: () => t("common.status"),
+        enableSorting: false,
+        meta: { label: t("common.status") },
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("common.status")} />
+        ),
         cell: ({ row }) => (
           <StatusBadge
             status={row.original.isOverdue ? "OVERDUE" : row.original.paymentStatus}
@@ -228,15 +300,20 @@ export default function AdminCollectionsPage() {
       },
       {
         id: "actions",
-        header: () => t("common.actions"),
         enableSorting: false,
+        enableHiding: false,
+        header: () => <span className="block text-right">{t("common.actions")}</span>,
         cell: ({ row }) =>
           row.original.outstandingAmountPaise > 0 ? (
-            <Button size="sm" onClick={() => openPayModal(row.original)}>
-              <IndianRupee className="h-3.5 w-3.5" /> {t("adminOps.collections.record")}
-            </Button>
+            <div className="text-right">
+              <Button size="sm" onClick={() => openPayModal(row.original)}>
+                <IndianRupee className="h-3.5 w-3.5" /> {t("adminOps.collections.record")}
+              </Button>
+            </div>
           ) : (
-            <span className="text-xs text-[var(--text-secondary)]">{t("status.SETTLED")}</span>
+            <span className="block text-right text-xs text-[var(--text-secondary)]">
+              {t("status.SETTLED")}
+            </span>
           ),
       },
     ],
@@ -252,83 +329,15 @@ export default function AdminCollectionsPage() {
       ]}
     >
       <div className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Input
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              placeholder={t("adminOps.collections.searchPlaceholder")}
-              className="w-52"
-            />
-            <Select
-              value={selectedGroupId}
-              onChange={(e) => {
-                setSelectedGroupId(e.target.value);
-                setPage(1);
-              }}
-              className="w-56"
-            >
-              <option value="ALL">{t("adminOps.collections.allGroups")}</option>
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.groupCode} — {g.name}
-                </option>
-              ))}
-            </Select>
-            <Select
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value);
-                setPage(1);
-              }}
-              className="w-40"
-            >
-              <option value="ALL">{t("adminOps.collections.allStatuses")}</option>
-              <option value="UNPAID">{t("adminOps.collections.unpaid")}</option>
-              <option value="PARTIALLY_PAID">{t("status.PARTIALLY_PAID")}</option>
-              <option value="PAID">{t("status.PAID")}</option>
-            </Select>
-            <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer">
-              <input
-                type="checkbox"
-                className="h-4 w-4 accent-[#166534]"
-                checked={overdueOnly}
-                onChange={(e) => {
-                  setOverdueOnly(e.target.checked);
-                  setPage(1);
-                }}
-              />
-              <span>{t("adminOps.collections.overdueOnly")}</span>
-            </label>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={generateMutation.isPending}
-              onClick={() => generateMutation.mutate()}
-            >
-              {t("adminOps.collections.generateCatchUp")}
-            </Button>
-            <Link href="/admin/payments/record">
-              <Button size="sm">
-                <Plus className="h-4 w-4" /> {t("adminOps.collections.multiPayment")}
-              </Button>
-            </Link>
-          </div>
-        </div>
-
         {/* Summary Strip */}
         {summary && (
           <div className="grid gap-3.5 grid-cols-1 sm:grid-cols-4">
             <Card>
               <CardContent className="py-3.5">
                 <span className="text-xs text-[var(--text-secondary)] block">
-                  {t("adminOps.collections.applicableInstallments", { month: summary.referenceMonthIst })}
+                  {t("adminOps.collections.applicableInstallments", {
+                    month: summary.referenceMonthIst,
+                  })}
                 </span>
                 <span className="text-lg font-bold tabular-nums">
                   {formatPaiseToINR(summary.totalApplicableInstallmentPaise)}
@@ -368,47 +377,160 @@ export default function AdminCollectionsPage() {
           </div>
         )}
 
-        {collectionsQuery.isError ? (
-          <ErrorState
-            error={collectionsQuery.error}
-            onRetry={() => void collectionsQuery.refetch()}
-          />
-        ) : collectionsQuery.isLoading ? (
-          <LoadingState rows={6} />
-        ) : items.length === 0 ? (
-          <EmptyState
-            title={t("adminOps.collections.emptyTitle")}
-            description={t("adminOps.collections.emptyDescription")}
-            icon={CalendarCheck2}
-          />
-        ) : (
-          <Card>
-            <CardContent className="p-0">
-              <DataTable columns={columns} data={items} />
-            </CardContent>
-          </Card>
-        )}
+        <Card>
+          <CardContent className="p-0">
+            <DataTable
+              columns={columns}
+              data={items}
+              getRowId={(o) => o.id}
+              manualSorting
+              sorting={sorting}
+              onSortingChange={(updater) => {
+                setSorting(updater);
+                setPage(1);
+              }}
+              pagination={buildServerPagination(
+                meta,
+                page,
+                limit,
+                setPage,
+                (nextLimit) => {
+                  setLimit(nextLimit);
+                  setPage(1);
+                },
+                [10, 20, 50],
+              )}
+              isLoading={collectionsQuery.isLoading}
+              isFetching={collectionsQuery.isFetching}
+              isError={collectionsQuery.isError}
+              error={collectionsQuery.error}
+              onRetry={() => void collectionsQuery.refetch()}
+              emptyIcon={CalendarCheck2}
+              emptyTitle={t("adminOps.collections.emptyTitle")}
+              emptyDescription={t("adminOps.collections.emptyDescription")}
+              hasActiveFilters={hasActiveFilters}
+              onResetFilters={resetFilters}
+              renderToolbar={(table) => (
+                <div className="px-4 pt-4">
+                  <DataTableToolbar
+                    table={table}
+                    searchValue={searchInput}
+                    onSearchChange={(val) => {
+                      setSearchInput(val);
+                      setPage(1);
+                    }}
+                    searchPlaceholder={t("adminOps.collections.searchPlaceholder")}
+                    showColumnVisibility
+                    hasActiveFilters={hasActiveFilters}
+                    onResetFilters={resetFilters}
+                    filters={
+                      <>
+                        <Select
+                          value={selectedGroupId}
+                          aria-label={t("adminOps.collections.allGroups")}
+                          onChange={(e) => {
+                            setSelectedGroupId(e.target.value);
+                            setPage(1);
+                          }}
+                          className="w-full sm:w-52"
+                        >
+                          <option value="ALL">{t("adminOps.collections.allGroups")}</option>
+                          {groups.map((g) => (
+                            <option key={g.id} value={g.id}>
+                              {g.groupCode} — {g.name}
+                            </option>
+                          ))}
+                        </Select>
 
-        {meta && meta.totalPages > 1 && (
-          <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
-            <span>
-              {t("adminOps.collections.totalPage", { total: meta.total, page: meta.page, pages: meta.totalPages })}
-            </span>
-            <div className="flex gap-2">
-              <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                {t("common.prev")}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={page >= meta.totalPages}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                {t("common.next")}
-              </Button>
-            </div>
-          </div>
-        )}
+                        <Select
+                          value={statusFilter}
+                          aria-label={t("adminOps.collections.allStatuses")}
+                          onChange={(e) => {
+                            setStatusFilter(e.target.value);
+                            setPage(1);
+                          }}
+                          className="w-full sm:w-40"
+                        >
+                          <option value="ALL">{t("adminOps.collections.allStatuses")}</option>
+                          <option value="UNPAID">{t("adminOps.collections.unpaid")}</option>
+                          <option value="PARTIALLY_PAID">{t("status.PARTIALLY_PAID")}</option>
+                          <option value="PAID">{t("status.PAID")}</option>
+                        </Select>
+
+                        <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer px-1">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 accent-[#166534]"
+                            checked={overdueOnly}
+                            onChange={(e) => {
+                              setOverdueOnly(e.target.checked);
+                              setPage(1);
+                            }}
+                          />
+                          <span>{t("adminOps.collections.overdueOnly")}</span>
+                        </label>
+                      </>
+                    }
+                    actions={
+                      <>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={generateMutation.isPending}
+                          onClick={() => generateMutation.mutate()}
+                        >
+                          {t("adminOps.collections.generateCatchUp")}
+                        </Button>
+                        <Link href="/admin/payments/record">
+                          <Button size="sm">
+                            <Plus className="h-4 w-4" /> {t("adminOps.collections.multiPayment")}
+                          </Button>
+                        </Link>
+                      </>
+                    }
+                  />
+                </div>
+              )}
+              mobileCardRender={(o) => (
+                <div className="space-y-2.5 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-sm">
+                        {o.member?.name ?? o.memberId}
+                      </p>
+                      <p className="text-[var(--text-secondary)]">
+                        {o.member?.memberCode} • {o.group?.groupCode} • {o.enrollment?.enrollmentCode}
+                      </p>
+                      <p className="text-[var(--text-secondary)] mt-0.5 tabular-nums">
+                        M{o.monthNumber} ({o.obligationMonth}) • {formatDateDDMMYYYY(o.dueDate)}
+                      </p>
+                    </div>
+                    <StatusBadge status={o.isOverdue ? "OVERDUE" : o.paymentStatus} />
+                  </div>
+                  <div className="flex items-center justify-between pt-2 border-t border-[var(--border-soft)]">
+                    <div className="tabular-nums">
+                      <span className="text-[var(--text-secondary)]">
+                        {formatPaiseToINR(o.paidAmountPaise)} / {formatPaiseToINR(o.totalDuePaise)}
+                      </span>
+                      {o.outstandingAmountPaise > 0 && (
+                        <span className="ml-2 font-bold text-[#DC2626]">
+                          ({formatPaiseToINR(o.outstandingAmountPaise)})
+                        </span>
+                      )}
+                    </div>
+                    {o.outstandingAmountPaise > 0 ? (
+                      <Button size="sm" onClick={() => openPayModal(o)}>
+                        <IndianRupee className="h-3.5 w-3.5" /> {t("adminOps.collections.record")}
+                      </Button>
+                    ) : (
+                      <span className="text-[var(--text-secondary)]">{t("status.SETTLED")}</span>
+                    )}
+                  </div>
+                </div>
+              )}
+            />
+          </CardContent>
+        </Card>
       </div>
 
       {/* Quick Payment Entry Modal */}
@@ -507,9 +629,21 @@ export default function AdminCollectionsPage() {
                   label: t("adminOps.collections.memberObligation"),
                   value: `${payingObligation.member?.name ?? payingObligation.memberId} (${payingObligation.obligationCode})`,
                 },
-                { label: t("common.group"), value: payingObligation.group?.groupCode ?? payingObligation.groupId },
-                { label: t("common.amount"), value: formatPaiseToINR(rupeesToPaise(amountRupees) ?? 0) },
-                { label: t("adminOps.collections.paymentMethod"), value: t("adminOps.collections.methodOnDate", { method: t(`methods.${method}`), date: formatDateDDMMYYYY(paymentDate) }) },
+                {
+                  label: t("common.group"),
+                  value: payingObligation.group?.groupCode ?? payingObligation.groupId,
+                },
+                {
+                  label: t("common.amount"),
+                  value: formatPaiseToINR(rupeesToPaise(amountRupees) ?? 0),
+                },
+                {
+                  label: t("adminOps.collections.paymentMethod"),
+                  value: t("adminOps.collections.methodOnDate", {
+                    method: t(`methods.${method}`),
+                    date: formatDateDDMMYYYY(paymentDate),
+                  }),
+                },
                 { label: t("adminOps.collections.idempotencyKey"), value: idempotencyKey },
               ]
             : undefined

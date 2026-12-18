@@ -1,11 +1,14 @@
 "use client";
 
-import React, { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import React, { useMemo, useState } from "react";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ColumnDef } from "@tanstack/react-table";
+import { toast } from "@/lib/toast";
 import { Plus, IndianRupee, Ban } from "lucide-react";
-import { ConfirmDialog, ErrorState, LoadingState } from "@/components/common/CommonUi";
+import { ConfirmDialog } from "@/components/common/CommonUi";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { DataTable, DataTableColumnHeader } from "@/components/tables";
+import { buildServerPagination } from "@/lib/table-utils";
 import {
   Button,
   Card,
@@ -33,6 +36,7 @@ import type {
   AllocationMethod,
   BackendPaymentMethod,
   SafeFundChitEnrollment,
+  SafeFundChitObligation,
   SafeFundChitPenalty,
 } from "@/types/backend";
 
@@ -61,22 +65,32 @@ export function FundChitEnrollmentsCollectionsPanel({
   const [waiveReason, setWaiveReason] = useState("");
   const [waiveKey, setWaiveKey] = useState("");
 
+  const [enrPage, setEnrPage] = useState(1);
+  const [enrLimit, setEnrLimit] = useState(20);
+  const [oblPage, setOblPage] = useState(1);
+  const [oblLimit, setOblLimit] = useState(20);
+  const [penPage, setPenPage] = useState(1);
+  const [penLimit, setPenLimit] = useState(20);
+
   const enrollmentsQuery = useQuery({
-    queryKey: queryKeys.fundChit.enrollments({ termId, limit: 100 }),
-    queryFn: () => fundChitService.listEnrollments({ termId, limit: 100 }),
+    queryKey: queryKeys.fundChit.enrollments({ termId, page: enrPage, limit: enrLimit }),
+    queryFn: () => fundChitService.listEnrollments({ termId, page: enrPage, limit: enrLimit }),
     enabled: Boolean(termId),
+    placeholderData: keepPreviousData,
   });
 
   const obligationsQuery = useQuery({
-    queryKey: queryKeys.fundChit.obligations({ termId, limit: 100 }),
-    queryFn: () => fundChitService.listObligations({ termId, limit: 100 }),
+    queryKey: queryKeys.fundChit.obligations({ termId, page: oblPage, limit: oblLimit }),
+    queryFn: () => fundChitService.listObligations({ termId, page: oblPage, limit: oblLimit }),
     enabled: Boolean(termId),
+    placeholderData: keepPreviousData,
   });
 
   const penaltiesQuery = useQuery({
-    queryKey: queryKeys.fundChit.penalties({ termId, limit: 100 }),
-    queryFn: () => fundChitService.listPenalties({ termId, limit: 100 }),
+    queryKey: queryKeys.fundChit.penalties({ termId, page: penPage, limit: penLimit }),
+    queryFn: () => fundChitService.listPenalties({ termId, page: penPage, limit: penLimit }),
     enabled: Boolean(termId),
+    placeholderData: keepPreviousData,
   });
 
   const membersQuery = useQuery({
@@ -85,10 +99,13 @@ export function FundChitEnrollmentsCollectionsPanel({
     enabled: enrollOpen || (enrollmentsQuery.data?.data?.length ?? 0) > 0,
   });
 
-  const memberNameMap = new Map<string, string>();
-  for (const m of membersQuery.data?.data ?? []) {
-    memberNameMap.set(m.id, `${m.name} (${m.memberCode})`);
-  }
+  const memberNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const m of membersQuery.data?.data ?? []) {
+      map.set(m.id, `${m.name} (${m.memberCode})`);
+    }
+    return map;
+  }, [membersQuery.data]);
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ["fund-chit"] });
@@ -180,6 +197,272 @@ export function FundChitEnrollmentsCollectionsPanel({
     onError: (err) => toast.error(getErrorMessage(err)),
   });
 
+  const enrollmentColumns = useMemo<ColumnDef<SafeFundChitEnrollment, unknown>[]>(
+    () => [
+      {
+        accessorKey: "enrollmentCode",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t("fundChitAdmin.enrollments.colEnrollmentMember")}
+          />
+        ),
+        cell: ({ row }) => {
+          const e = row.original;
+          return (
+            <div>
+              <span className="font-mono font-semibold text-[#166534]">{e.enrollmentCode}</span>
+              <span className="block text-[11px] text-[var(--text-secondary)]">
+                {memberNameMap.get(e.memberId) ?? e.memberId} •{" "}
+                {t("fundChitAdmin.enrollments.joinCycle", { cycle: e.joiningCycleNumber })}
+              </span>
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: "savingsAmountPaise",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t("fundChitAdmin.enrollments.colFixedSavings")}
+          />
+        ),
+        cell: ({ row }) => (
+          <span className="font-semibold tabular-nums">
+            {formatPaiseToINR(row.original.savingsAmountPaise)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "totalScheduledSavingsPaise",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t("fundChitAdmin.enrollments.colTotalScheduled")}
+          />
+        ),
+        cell: ({ row }) => (
+          <span className="tabular-nums">
+            {formatPaiseToINR(row.original.totalScheduledSavingsPaise)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "status",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("common.status")} />
+        ),
+        cell: ({ row }) => <StatusBadge status={row.original.status} />,
+      },
+      {
+        id: "actions",
+        enableSorting: false,
+        header: () => (
+          <span className="block text-right">
+            {t("fundChitAdmin.enrollments.colCollectSavings")}
+          </span>
+        ),
+        cell: ({ row }) => {
+          const e = row.original;
+          return (
+            <div className="text-right">
+              <Button
+                size="sm"
+                onClick={() => {
+                  setPayTarget(e);
+                  setPayRupees(String(e.savingsAmountPaise / 100));
+                  setPayDate(getTodayIstDate());
+                  setPayMethod("UPI");
+                  setAllocMethod("OLDEST_THEN_ADVANCE");
+                  setPayRef("");
+                  setPayKey(generateIdempotencyKey("fcsav"));
+                }}
+              >
+                <IndianRupee className="h-3.5 w-3.5" /> {t("fundChitAdmin.enrollments.recordSavings")}
+              </Button>
+            </div>
+          );
+        },
+      },
+    ],
+    [memberNameMap, t],
+  );
+
+  const obligationColumns = useMemo<ColumnDef<SafeFundChitObligation, unknown>[]>(
+    () => [
+      {
+        accessorKey: "obligationCode",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("fundChitAdmin.enrollments.colCodeCycle")} />
+        ),
+        cell: ({ row }) => (
+          <span className="font-mono">
+            {row.original.obligationCode} (C{row.original.cycleNumber})
+          </span>
+        ),
+      },
+      {
+        accessorKey: "collectionDate",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t("fundChitAdmin.enrollments.colCollectionDate")}
+          />
+        ),
+        cell: ({ row }) => (
+          <span className="tabular-nums">{formatDateDDMMYYYY(row.original.collectionDate)}</span>
+        ),
+      },
+      {
+        accessorKey: "effectivePaymentDeadline",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t("fundChitAdmin.enrollments.colEffectiveDeadline")}
+          />
+        ),
+        cell: ({ row }) => (
+          <span className="tabular-nums">
+            {formatDateDDMMYYYY(row.original.effectivePaymentDeadline)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "paidAmountPaise",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t("fundChitAdmin.enrollments.colPaidScheduled")}
+          />
+        ),
+        cell: ({ row }) => (
+          <span className="tabular-nums">
+            {formatPaiseToINR(row.original.paidAmountPaise)} /{" "}
+            {formatPaiseToINR(row.original.scheduledAmountPaise)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "paymentStatus",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("common.status")} />
+        ),
+        cell: ({ row }) => (
+          <StatusBadge
+            status={row.original.isOverdue ? "OVERDUE" : row.original.paymentStatus}
+          />
+        ),
+      },
+    ],
+    [t],
+  );
+
+  const penaltyColumns = useMemo<ColumnDef<SafeFundChitPenalty, unknown>[]>(
+    () => [
+      {
+        accessorKey: "penaltyCode",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t("fundChitAdmin.enrollments.colPenaltySource")}
+          />
+        ),
+        cell: ({ row }) => (
+          <span className="font-mono">
+            {row.original.penaltyCode} ({row.original.sourceType})
+          </span>
+        ),
+      },
+      {
+        accessorKey: "assessmentCycleNumber",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("fundChitAdmin.enrollments.colCycle")} />
+        ),
+        cell: ({ row }) => (
+          <span>
+            {t("fundChitAdmin.enrollments.cycleN", {
+              cycle: row.original.assessmentCycleNumber,
+            })}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "assessedPenaltyAmountPaise",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("fundChitAdmin.enrollments.colAssessed")} />
+        ),
+        cell: ({ row }) => (
+          <span className="tabular-nums">
+            {formatPaiseToINR(row.original.assessedPenaltyAmountPaise)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "outstandingPenaltyAmountPaise",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t("fundChitAdmin.enrollments.colOutstanding")}
+          />
+        ),
+        cell: ({ row }) => (
+          <span className="font-bold tabular-nums text-[#DC2626]">
+            {formatPaiseToINR(row.original.outstandingPenaltyAmountPaise)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "status",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("common.status")} />
+        ),
+        cell: ({ row }) => <StatusBadge status={row.original.status} />,
+      },
+      {
+        id: "actions",
+        enableSorting: false,
+        header: () => (
+          <span className="block text-right">{t("fundChitAdmin.enrollments.colAction")}</span>
+        ),
+        cell: ({ row }) => {
+          const p = row.original;
+          if (p.outstandingPenaltyAmountPaise <= 0) return null;
+          return (
+            <div className="text-right">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setWaiveTarget(p);
+                  setWaiveReason("");
+                  setWaiveKey(generateIdempotencyKey("waive"));
+                }}
+              >
+                <Ban className="h-3.5 w-3.5" /> {t("fundChitAdmin.enrollments.waive")}
+              </Button>
+            </div>
+          );
+        },
+      },
+    ],
+    [t],
+  );
+
   if (!termId) {
     return (
       <Card>
@@ -223,166 +506,138 @@ export function FundChitEnrollmentsCollectionsPanel({
       {/* Enrollments */}
       <Card>
         <CardHeader>
-          <CardTitle>{t("fundChitAdmin.enrollments.termEnrollments", { count: enrollments.length })}</CardTitle>
+          <CardTitle>
+            {t("fundChitAdmin.enrollments.termEnrollments", {
+              count: enrollmentsQuery.data?.meta?.total ?? enrollments.length,
+            })}
+          </CardTitle>
         </CardHeader>
-        <CardContent className="p-0 overflow-x-auto">
-          {enrollmentsQuery.isLoading ? (
-            <LoadingState rows={3} />
-          ) : enrollmentsQuery.isError ? (
-            <ErrorState error={enrollmentsQuery.error} />
-          ) : enrollments.length === 0 ? (
-            <div className="p-5 text-xs text-[var(--text-secondary)]">{t("fundChitAdmin.enrollments.noEnrollments")}</div>
-          ) : (
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
-                  <th className="px-4 py-2.5">{t("fundChitAdmin.enrollments.colEnrollmentMember")}</th>
-                  <th className="px-4 py-2.5">{t("fundChitAdmin.enrollments.colFixedSavings")}</th>
-                  <th className="px-4 py-2.5">{t("fundChitAdmin.enrollments.colTotalScheduled")}</th>
-                  <th className="px-4 py-2.5">{t("common.status")}</th>
-                  <th className="px-4 py-2.5 text-right">{t("fundChitAdmin.enrollments.colCollectSavings")}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-soft)]">
-                {enrollments.map((e) => (
-                  <tr key={e.id}>
-                    <td className="px-4 py-2.5">
-                      <span className="font-mono font-semibold text-[#166534]">
-                        {e.enrollmentCode}
-                      </span>
-                      <span className="block text-[11px] text-[var(--text-secondary)]">
-                        {memberNameMap.get(e.memberId) ?? e.memberId} • {t("fundChitAdmin.enrollments.joinCycle", { cycle: e.joiningCycleNumber })}
-                      </span>
-                    </td>
-                    <td className="px-4 py-2.5 font-semibold tabular-nums">
-                      {formatPaiseToINR(e.savingsAmountPaise)}
-                    </td>
-                    <td className="px-4 py-2.5 tabular-nums">
-                      {formatPaiseToINR(e.totalScheduledSavingsPaise)}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <StatusBadge status={e.status} />
-                    </td>
-                    <td className="px-4 py-2.5 text-right">
-                      <Button
-                        size="sm"
-                        onClick={() => {
-                          setPayTarget(e);
-                          setPayRupees(String(e.savingsAmountPaise / 100));
-                          setPayDate(getTodayIstDate());
-                          setPayMethod("UPI");
-                          setAllocMethod("OLDEST_THEN_ADVANCE");
-                          setPayRef("");
-                          setPayKey(generateIdempotencyKey("fcsav"));
-                        }}
-                      >
-                        <IndianRupee className="h-3.5 w-3.5" /> {t("fundChitAdmin.enrollments.recordSavings")}
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+        <CardContent className="p-0">
+          <DataTable
+            columns={enrollmentColumns}
+            data={enrollments}
+            getRowId={(e) => e.id}
+            manualSorting
+            pagination={buildServerPagination(
+              enrollmentsQuery.data?.meta,
+              enrPage,
+              enrLimit,
+              setEnrPage,
+              (nextLimit) => {
+                setEnrLimit(nextLimit);
+                setEnrPage(1);
+              },
+            )}
+            isLoading={enrollmentsQuery.isLoading}
+            isFetching={enrollmentsQuery.isFetching}
+            isError={enrollmentsQuery.isError}
+            error={enrollmentsQuery.error}
+            onRetry={() => void enrollmentsQuery.refetch()}
+            emptyTitle={t("fundChitAdmin.enrollments.noEnrollments")}
+            mobileCardRender={(e) => (
+              <div className="space-y-2 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="font-mono font-semibold text-[#166534]">{e.enrollmentCode}</span>
+                    <p className="text-[var(--text-secondary)]">
+                      {memberNameMap.get(e.memberId) ?? e.memberId} •{" "}
+                      {t("fundChitAdmin.enrollments.joinCycle", { cycle: e.joiningCycleNumber })}
+                    </p>
+                  </div>
+                  <StatusBadge status={e.status} />
+                </div>
+                <div className="flex items-center justify-between pt-2 border-t border-[var(--border-soft)]">
+                  <span className="font-semibold tabular-nums">
+                    {formatPaiseToINR(e.savingsAmountPaise)}
+                  </span>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setPayTarget(e);
+                      setPayRupees(String(e.savingsAmountPaise / 100));
+                      setPayDate(getTodayIstDate());
+                      setPayMethod("UPI");
+                      setAllocMethod("OLDEST_THEN_ADVANCE");
+                      setPayRef("");
+                      setPayKey(generateIdempotencyKey("fcsav"));
+                    }}
+                  >
+                    <IndianRupee className="h-3.5 w-3.5" /> {t("fundChitAdmin.enrollments.recordSavings")}
+                  </Button>
+                </div>
+              </div>
+            )}
+          />
         </CardContent>
       </Card>
 
       {/* Savings Obligations with Payment Deadlines */}
       <Card>
         <CardHeader>
-          <CardTitle>{t("fundChitAdmin.enrollments.obligationsTitle", { count: obligations.length })}</CardTitle>
+          <CardTitle>
+            {t("fundChitAdmin.enrollments.obligationsTitle", {
+              count: obligationsQuery.data?.meta?.total ?? obligations.length,
+            })}
+          </CardTitle>
         </CardHeader>
-        <CardContent className="p-0 overflow-x-auto max-h-80 overflow-y-auto">
-          {obligations.length === 0 ? (
-            <div className="p-5 text-xs text-[var(--text-secondary)]">{t("fundChitAdmin.enrollments.noObligations")}</div>
-          ) : (
-            <table className="w-full text-left text-xs">
-              <thead className="sticky top-0 bg-[var(--surface)] border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
-                <tr>
-                  <th className="px-4 py-2">{t("fundChitAdmin.enrollments.colCodeCycle")}</th>
-                  <th className="px-4 py-2">{t("fundChitAdmin.enrollments.colCollectionDate")}</th>
-                  <th className="px-4 py-2">{t("fundChitAdmin.enrollments.colEffectiveDeadline")}</th>
-                  <th className="px-4 py-2">{t("fundChitAdmin.enrollments.colPaidScheduled")}</th>
-                  <th className="px-4 py-2">{t("common.status")}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-soft)]">
-                {obligations.slice(0, 60).map((o) => (
-                  <tr key={o.id}>
-                    <td className="px-4 py-2 font-mono">
-                      {o.obligationCode} (C{o.cycleNumber})
-                    </td>
-                    <td className="px-4 py-2 tabular-nums">{formatDateDDMMYYYY(o.collectionDate)}</td>
-                    <td className="px-4 py-2 tabular-nums">
-                      {formatDateDDMMYYYY(o.effectivePaymentDeadline)}
-                    </td>
-                    <td className="px-4 py-2 tabular-nums">
-                      {formatPaiseToINR(o.paidAmountPaise)} / {formatPaiseToINR(o.scheduledAmountPaise)}
-                    </td>
-                    <td className="px-4 py-2">
-                      <StatusBadge status={o.isOverdue ? "OVERDUE" : o.paymentStatus} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+        <CardContent className="p-0">
+          <DataTable
+            columns={obligationColumns}
+            data={obligations}
+            getRowId={(o) => o.id}
+            manualSorting
+            pagination={buildServerPagination(
+              obligationsQuery.data?.meta,
+              oblPage,
+              oblLimit,
+              setOblPage,
+              (nextLimit) => {
+                setOblLimit(nextLimit);
+                setOblPage(1);
+              },
+            )}
+            isLoading={obligationsQuery.isLoading}
+            isFetching={obligationsQuery.isFetching}
+            isError={obligationsQuery.isError}
+            error={obligationsQuery.error}
+            onRetry={() => void obligationsQuery.refetch()}
+            emptyTitle={t("fundChitAdmin.enrollments.noObligations")}
+          />
         </CardContent>
       </Card>
 
       {/* Penalties */}
-      {penalties.length > 0 && (
+      {(penalties.length > 0 || (penaltiesQuery.data?.meta?.total ?? 0) > 0) && (
         <Card>
           <CardHeader>
-            <CardTitle>{t("fundChitAdmin.enrollments.penaltiesTitle", { count: penalties.length })}</CardTitle>
+            <CardTitle>
+              {t("fundChitAdmin.enrollments.penaltiesTitle", {
+                count: penaltiesQuery.data?.meta?.total ?? penalties.length,
+              })}
+            </CardTitle>
           </CardHeader>
-          <CardContent className="p-0 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
-                  <th className="px-4 py-2">{t("fundChitAdmin.enrollments.colPenaltySource")}</th>
-                  <th className="px-4 py-2">{t("fundChitAdmin.enrollments.colCycle")}</th>
-                  <th className="px-4 py-2">{t("fundChitAdmin.enrollments.colAssessed")}</th>
-                  <th className="px-4 py-2">{t("fundChitAdmin.enrollments.colOutstanding")}</th>
-                  <th className="px-4 py-2">{t("common.status")}</th>
-                  <th className="px-4 py-2 text-right">{t("fundChitAdmin.enrollments.colAction")}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-soft)]">
-                {penalties.map((p) => (
-                  <tr key={p.id}>
-                    <td className="px-4 py-2 font-mono">
-                      {p.penaltyCode} ({p.sourceType})
-                    </td>
-                    <td className="px-4 py-2">{t("fundChitAdmin.enrollments.cycleN", { cycle: p.assessmentCycleNumber })}</td>
-                    <td className="px-4 py-2 tabular-nums">
-                      {formatPaiseToINR(p.assessedPenaltyAmountPaise)}
-                    </td>
-                    <td className="px-4 py-2 font-bold tabular-nums text-[#DC2626]">
-                      {formatPaiseToINR(p.outstandingPenaltyAmountPaise)}
-                    </td>
-                    <td className="px-4 py-2">
-                      <StatusBadge status={p.status} />
-                    </td>
-                    <td className="px-4 py-2 text-right">
-                      {p.outstandingPenaltyAmountPaise > 0 && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setWaiveTarget(p);
-                            setWaiveReason("");
-                            setWaiveKey(generateIdempotencyKey("waive"));
-                          }}
-                        >
-                          <Ban className="h-3.5 w-3.5" /> {t("fundChitAdmin.enrollments.waive")}
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <CardContent className="p-0">
+            <DataTable
+              columns={penaltyColumns}
+              data={penalties}
+              getRowId={(p) => p.id}
+              manualSorting
+              pagination={buildServerPagination(
+                penaltiesQuery.data?.meta,
+                penPage,
+                penLimit,
+                setPenPage,
+                (nextLimit) => {
+                  setPenLimit(nextLimit);
+                  setPenPage(1);
+                },
+              )}
+              isLoading={penaltiesQuery.isLoading}
+              isFetching={penaltiesQuery.isFetching}
+              isError={penaltiesQuery.isError}
+              error={penaltiesQuery.error}
+              onRetry={() => void penaltiesQuery.refetch()}
+            />
           </CardContent>
         </Card>
       )}

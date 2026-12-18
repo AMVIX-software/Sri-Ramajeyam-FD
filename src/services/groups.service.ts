@@ -5,6 +5,8 @@ import type {
   BackendGroupStatus,
   BackendGroupType,
   BorrowingDetailsView,
+  BulkCreateEnrollmentPayload,
+  BulkEnrollmentResult,
   ElaChitCycle,
   ElaCollectionFrequency,
   ElaScheduleMode,
@@ -204,6 +206,20 @@ export const enrollmentsService = {
   }): Promise<EnrollmentDetailsView> {
     return unwrapApiData(
       apiClient.post<ApiSuccessResponse<EnrollmentDetailsView>>("/enrollments", payload),
+    );
+  },
+
+  async createBulk(
+    groupId: string,
+    payload: BulkCreateEnrollmentPayload,
+    idempotencyKey: string,
+  ): Promise<BulkEnrollmentResult> {
+    return unwrapApiData(
+      apiClient.post<ApiSuccessResponse<BulkEnrollmentResult>>(
+        `/groups/${groupId}/enrollments/bulk`,
+        payload,
+        { headers: { "Idempotency-Key": idempotencyKey } },
+      ),
     );
   },
 

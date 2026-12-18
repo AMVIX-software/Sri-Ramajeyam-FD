@@ -14,6 +14,12 @@ import type { AuthRefreshResult } from "@/types/backend";
 let inMemoryAccessToken: string | null = null;
 let singleFlightRefreshPromise: Promise<string | null> | null = null;
 let sessionExpiredHandler: (() => void) | null = null;
+const tokenChangeListeners = new Set<(token: string | null) => void>();
+
+export function subscribeAccessTokenChange(listener: (token: string | null) => void): () => void {
+  tokenChangeListeners.add(listener);
+  return () => tokenChangeListeners.delete(listener);
+}
 
 const AUTH_CHANNEL_NAME = "sr_auth_sync_v1";
 
@@ -27,15 +33,18 @@ if (typeof window !== "undefined" && typeof BroadcastChannel !== "undefined") {
     if (!payload || typeof payload !== "object") return;
     if (payload.type === "LOGOUT") {
       inMemoryAccessToken = null;
+      tokenChangeListeners.forEach((cb) => cb(null));
       sessionExpiredHandler?.();
     } else if (payload.type === "TOKEN_REFRESHED" && payload.accessToken) {
       inMemoryAccessToken = payload.accessToken;
+      tokenChangeListeners.forEach((cb) => cb(payload.accessToken));
     }
   };
 }
 
 export function setInMemoryAccessToken(token: string | null, broadcast = false): void {
   inMemoryAccessToken = token;
+  tokenChangeListeners.forEach((cb) => cb(token));
   if (broadcast && authChannel) {
     if (token) {
       authChannel.postMessage({ type: "TOKEN_REFRESHED", accessToken: token } satisfies AuthBroadcastMessage);
@@ -189,6 +198,16 @@ authHttpClient.interceptors.response.use(
   },
 );
 
+function sanitizeErrorMessage(raw: unknown, fallback: string): string {
+  if (typeof raw !== "string") return fallback;
+  const trimmed = raw.trim();
+  if (!trimmed) return fallback;
+  if (/<!doctype/i.test(trimmed) || /<\/?[a-z][\s\S]*>/i.test(trimmed)) {
+    return fallback;
+  }
+  return trimmed;
+}
+
 export async function normalizeAxiosError(error: unknown): Promise<NormalizedApiError> {
   if (error instanceof NormalizedApiError) {
     return error;
@@ -228,7 +247,7 @@ export async function normalizeAxiosError(error: unknown): Promise<NormalizedApi
       : [];
     const fallbackMessage =
       status === 401
-        ? "Session expired or invalid credentials. Please sign in again."
+        ? "Session expired. Please sign in again."
         : status === 403
           ? "You do not have permission to access this resource."
           : status === 404
@@ -239,20 +258,24 @@ export async function normalizeAxiosError(error: unknown): Promise<NormalizedApi
                 ? "Too many requests. Please wait and try again."
                 : "Request failed. Please review details and try again.";
 
-    const message =
+    const rawCandidate =
       (typeof payload?.message === "string" && payload.message.trim()) ||
       errors[0] ||
       fallbackMessage;
+    const message = sanitizeErrorMessage(rawCandidate, fallbackMessage);
 
     return new NormalizedApiError({
       message,
       statusCode: status,
-      errors,
+      errors: errors.map((e) => sanitizeErrorMessage(e, fallbackMessage)),
     });
   }
 
   return new NormalizedApiError({
-    message: error instanceof Error ? error.message : "An unexpected error occurred.",
+    message:
+      error instanceof Error
+        ? sanitizeErrorMessage(error.message, "An unexpected error occurred.")
+        : "An unexpected error occurred.",
     statusCode: 500,
   });
 }
@@ -260,12 +283,12 @@ export async function normalizeAxiosError(error: unknown): Promise<NormalizedApi
 export function getErrorMessage(error: unknown, fallback = "Operation failed."): string {
   if (error instanceof NormalizedApiError) {
     if (error.errors.length > 0 && error.message === "Validation failed") {
-      return error.errors.join(" • ");
+      return sanitizeErrorMessage(error.errors.join(" • "), fallback);
     }
-    return error.message;
+    return sanitizeErrorMessage(error.message, fallback);
   }
   if (error instanceof Error && error.message) {
-    return error.message;
+    return sanitizeErrorMessage(error.message, fallback);
   }
   return fallback;
 }

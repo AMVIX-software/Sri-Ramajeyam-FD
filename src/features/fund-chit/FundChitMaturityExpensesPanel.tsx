@@ -1,11 +1,12 @@
 "use client";
 
 import React, { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "@/lib/toast";
 import { CheckCircle2, Plus } from "lucide-react";
 import { ConfirmDialog, ErrorState, LoadingState } from "@/components/common/CommonUi";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { DataTablePagination } from "@/components/tables";
 import {
   Button,
   Card,
@@ -62,6 +63,8 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
   const [expDesc, setExpDesc] = useState("");
   const [expAmt, setExpAmt] = useState("500");
   const [expDate, setExpDate] = useState(getTodayIstDate());
+  const [settlePage, setSettlePage] = useState(1);
+  const [expPage, setExpPage] = useState(1);
 
   const enrollmentsQuery = useQuery({
     queryKey: queryKeys.fundChit.enrollments({ termId, limit: 100 }),
@@ -76,9 +79,10 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
   });
 
   const settlementsQuery = useQuery({
-    queryKey: queryKeys.fundChit.settlements({ termId, limit: 100 }),
-    queryFn: () => fundChitService.listSettlements({ termId, limit: 100 }),
+    queryKey: queryKeys.fundChit.settlements({ termId, page: settlePage, limit: 20 }),
+    queryFn: () => fundChitService.listSettlements({ termId, page: settlePage, limit: 20 }),
     enabled: Boolean(termId),
+    placeholderData: keepPreviousData,
   });
 
   const earlyExitsQuery = useQuery({
@@ -88,9 +92,10 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
   });
 
   const expensesQuery = useQuery({
-    queryKey: queryKeys.fundChit.expenses({ termId, limit: 100 }),
-    queryFn: () => fundChitService.listExpenses({ termId, limit: 100 }),
+    queryKey: queryKeys.fundChit.expenses({ termId, page: expPage, limit: 20 }),
+    queryFn: () => fundChitService.listExpenses({ termId, page: expPage, limit: 20 }),
     enabled: Boolean(termId),
+    placeholderData: keepPreviousData,
   });
 
   const invalidate = () => {
@@ -461,6 +466,18 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
               </div>
             ))
           )}
+          {settlementsQuery.data?.meta && settlementsQuery.data.meta.totalPages > 1 && (
+            <div className="-mx-5 -mb-5">
+              <DataTablePagination
+                page={settlementsQuery.data.meta.page}
+                limit={settlementsQuery.data.meta.limit}
+                total={settlementsQuery.data.meta.total}
+                totalPages={settlementsQuery.data.meta.totalPages}
+                onPageChange={setSettlePage}
+                disabled={settlementsQuery.isFetching}
+              />
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -542,6 +559,18 @@ export function FundChitMaturityExpensesPanel({ termId }: { termId: string }) {
                   </div>
                 </div>
               ))
+            )}
+            {expensesQuery.data?.meta && expensesQuery.data.meta.totalPages > 1 && (
+              <div className="-mx-5 -mb-5">
+                <DataTablePagination
+                  page={expensesQuery.data.meta.page}
+                  limit={expensesQuery.data.meta.limit}
+                  total={expensesQuery.data.meta.total}
+                  totalPages={expensesQuery.data.meta.totalPages}
+                  onPageChange={setExpPage}
+                  disabled={expensesQuery.isFetching}
+                />
+              </div>
             )}
           </CardContent>
         </Card>

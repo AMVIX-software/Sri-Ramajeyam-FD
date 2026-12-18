@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { HandCoins, Plus, XCircle } from "lucide-react";
 import { MemberShell } from "@/components/layouts/MemberShell";
 import { EmptyState, ErrorState, LoadingState } from "@/components/common/CommonUi";

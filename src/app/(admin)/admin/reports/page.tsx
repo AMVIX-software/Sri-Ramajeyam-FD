@@ -2,20 +2,24 @@
 
 import React, { Suspense, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import type { ColumnDef } from "@tanstack/react-table";
 import { Download, Printer, ShieldCheck } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { AdminShell } from "@/components/layouts/AdminShell";
 import { ErrorState, LoadingState } from "@/components/common/CommonUi";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { DataTable, DataTableColumnHeader, DataTableToolbar } from "@/components/tables";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
 import { reportsService } from "@/services/reports.service";
 import { groupsService } from "@/services/groups.service";
 import { membersService } from "@/services/members.service";
 import { getErrorMessage } from "@/services/api-client";
 import { queryKeys } from "@/hooks/queries/query-keys";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useAppPreferences } from "@/i18n/I18nContext";
 import { formatDateTimeIST, formatPaiseToINR, triggerBlobDownload } from "@/lib/format";
+import { buildServerPagination } from "@/lib/table-utils";
 import { cn } from "@/lib/utils";
 import type {
   DateRangePreset,
@@ -72,6 +76,10 @@ function AdminReportsInner() {
   const [asOfDate, setAsOfDate] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const [reportSearch, setReportSearch] = useState("");
+  const debouncedReportSearch = useDebouncedValue(reportSearch.trim(), 300);
+  const [reportPage, setReportPage] = useState(1);
+  const [reportLimit, setReportLimit] = useState(20);
   const [exporting, setExporting] = useState(false);
 
   // Statements state
@@ -89,9 +97,21 @@ function AdminReportsInner() {
       fromDate: datePreset === "CUSTOM" && fromDate ? fromDate : undefined,
       toDate: datePreset === "CUSTOM" && toDate ? toDate : undefined,
       asOfDate: asOfDate || undefined,
-      limit: 50,
+      search: debouncedReportSearch || undefined,
+      page: reportPage,
+      limit: reportLimit,
     }),
-    [groupType, groupId, datePreset, fromDate, toDate, asOfDate],
+    [
+      groupType,
+      groupId,
+      datePreset,
+      fromDate,
+      toDate,
+      asOfDate,
+      debouncedReportSearch,
+      reportPage,
+      reportLimit,
+    ],
   );
 
   const groupsQuery = useQuery({
@@ -107,8 +127,9 @@ function AdminReportsInner() {
 
   const reportQuery = useQuery({
     queryKey: queryKeys.reports.view(activeCatalog.endpoint, queryParams),
-    queryFn: () => reportsService.fetchReport(activeCatalog.endpoint, queryParams),
+    queryFn: ({ signal }) => reportsService.fetchReport(activeCatalog.endpoint, queryParams, signal),
     enabled: tab === "reports",
+    placeholderData: keepPreviousData,
   });
 
   const reconSummaryQuery = useQuery({
@@ -155,17 +176,51 @@ function AdminReportsInner() {
   };
 
   const envelope = reportQuery.data;
-  const rows = envelope?.data ?? [];
+  const rows = useMemo(() => envelope?.data ?? [], [envelope?.data]);
   const summaryEntries = Object.entries(envelope?.summary ?? {}).filter(
     ([, v]) => typeof v !== "object" || v === null,
   );
-  const columns =
-    rows.length > 0
-      ? Object.keys(rows[0]!).filter((k) => {
-          const v = rows[0]![k];
-          return v === null || typeof v !== "object";
-        })
-      : [];
+  const columnKeys = useMemo(
+    () =>
+      rows.length > 0
+        ? Object.keys(rows[0]!).filter((k) => {
+            const v = rows[0]![k];
+            return v === null || typeof v !== "object";
+          })
+        : [],
+    [rows],
+  );
+
+  const reportColumns = useMemo<ColumnDef<Record<string, unknown>, unknown>[]>(
+    () =>
+      columnKeys.slice(0, 12).map((col) => {
+        const label = col.replace(/Paise$/, " (₹)").replace(/([A-Z])/g, " $1").trim();
+        const isPaise = col.endsWith("Paise");
+        return {
+          id: col,
+          accessorFn: (r) => r[col],
+          enableSorting: false,
+          meta: { label },
+          header: ({ column }) => <DataTableColumnHeader column={column} title={label} />,
+          cell: ({ row }) => {
+            const val = row.original[col];
+            const formatted =
+              isPaise && typeof val === "number" ? formatPaiseToINR(val) : String(val ?? "—");
+            return (
+              <span
+                className={cn(
+                  "whitespace-nowrap",
+                  isPaise && "font-semibold tabular-nums",
+                )}
+              >
+                {formatted}
+              </span>
+            );
+          },
+        };
+      }),
+    [columnKeys],
+  );
 
   return (
     <AdminShell
@@ -239,13 +294,14 @@ function AdminReportsInner() {
           <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             {tab === "reports" && (
               <div className="lg:col-span-2">
-                <Select
-                  value={selectedExportKey}
-                  onChange={(e) => {
-                    setSelectedExportKey(e.target.value);
-                    syncUrlParams(tab, e.target.value);
-                  }}
-                >
+                  <Select
+                    value={selectedExportKey}
+                    onChange={(e) => {
+                      setSelectedExportKey(e.target.value);
+                      setReportPage(1);
+                      syncUrlParams(tab, e.target.value);
+                    }}
+                  >
                   {REPORT_CATALOG.map((item) => (
                     <option key={item.exportKey} value={item.exportKey}>
                       {t(`adminFinance.reports.catalog.${item.exportKey}`)}
@@ -352,52 +408,54 @@ function AdminReportsInner() {
                     <CardTitle>
                       {t("adminFinance.reports.reportTitle", {
                         name: t(`adminFinance.reports.catalog.${activeCatalog.exportKey}`),
-                        count: String(rows.length),
+                        count: String(envelope.pagination?.total ?? rows.length),
                       })}
                     </CardTitle>
                   </CardHeader>
-                  <CardContent className="p-0 overflow-x-auto">
-                    {rows.length === 0 ? (
-                      <div className="p-6 text-xs text-[var(--text-secondary)]">
-                        {t("adminFinance.reports.noRows")}
-                      </div>
-                    ) : (
-                      <table className="w-full text-left text-xs">
-                        <thead>
-                          <tr className="border-b border-[var(--border-soft)] bg-slate-50/70 dark:bg-slate-900/40 text-[var(--text-secondary)]">
-                            {columns.slice(0, 10).map((col) => (
-                              <th key={col} className="px-3.5 py-2.5 whitespace-nowrap">
-                                {col.replace(/Paise$/, " (₹)").replace(/([A-Z])/g, " $1").trim()}
-                              </th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[var(--border-soft)]">
-                          {rows.map((row, idx) => (
-                            <tr key={idx}>
-                              {columns.slice(0, 10).map((col) => {
-                                const val = row[col];
-                                const formatted =
-                                  col.endsWith("Paise") && typeof val === "number"
-                                    ? formatPaiseToINR(val)
-                                    : String(val ?? "—");
-                                return (
-                                  <td
-                                    key={col}
-                                    className={cn(
-                                      "px-3.5 py-2.5 whitespace-nowrap",
-                                      col.endsWith("Paise") && "font-semibold tabular-nums",
-                                    )}
-                                  >
-                                    {formatted}
-                                  </td>
-                                );
-                              })}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )}
+                  <CardContent className="p-0">
+                    <DataTable
+                      columns={reportColumns}
+                      data={rows}
+                      getRowId={(r, idx) => String(r.id ?? r._id ?? r.code ?? idx)}
+                      manualSorting
+                      pagination={buildServerPagination(
+                        envelope.pagination,
+                        reportPage,
+                        reportLimit,
+                        setReportPage,
+                        (nextLimit) => {
+                          setReportLimit(nextLimit);
+                          setReportPage(1);
+                        },
+                        [10, 20, 50],
+                      )}
+                      isFetching={reportQuery.isFetching}
+                      emptyTitle={t("adminFinance.reports.noRows")}
+                      hasActiveFilters={Boolean(reportSearch.trim())}
+                      onResetFilters={() => {
+                        setReportSearch("");
+                        setReportPage(1);
+                      }}
+                      renderToolbar={(table) => (
+                        <div className="px-4 pt-3 no-print">
+                          <DataTableToolbar
+                            table={table}
+                            searchValue={reportSearch}
+                            onSearchChange={(val) => {
+                              setReportSearch(val);
+                              setReportPage(1);
+                            }}
+                            searchPlaceholder={t("common.search")}
+                            showColumnVisibility
+                            hasActiveFilters={Boolean(reportSearch.trim())}
+                            onResetFilters={() => {
+                              setReportSearch("");
+                              setReportPage(1);
+                            }}
+                          />
+                        </div>
+                      )}
+                    />
                   </CardContent>
                 </Card>
               </div>

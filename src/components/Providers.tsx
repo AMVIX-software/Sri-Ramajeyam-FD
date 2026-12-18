@@ -2,9 +2,11 @@
 
 import React, { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Toaster } from "sonner";
+import "react-toastify/dist/ReactToastify.css";
 import { AppPreferencesProvider } from "@/i18n/I18nContext";
+import { GlobalToastContainer } from "@/components/common/GlobalToastContainer";
 import { AuthProvider } from "@/providers/auth-provider";
+import { RealtimeProvider } from "@/providers/realtime-provider";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
@@ -33,8 +35,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <QueryClientProvider client={queryClient}>
       <AppPreferencesProvider>
         <AuthProvider>
-          {children}
-          <Toaster richColors position="top-right" />
+          <RealtimeProvider>
+            {children}
+            <GlobalToastContainer />
+          </RealtimeProvider>
         </AuthProvider>
       </AppPreferencesProvider>
     </QueryClientProvider>

@@ -36,13 +36,17 @@ export interface AnnouncementPayload {
 }
 
 export const announcementsService = {
-  async list(query?: {
-    page?: number;
-    limit?: number;
-    status?: AnnouncementStatus;
-  }): Promise<ApiPaginatedResponse<Announcement>> {
+  async list(
+    query?: {
+      page?: number;
+      limit?: number;
+      status?: AnnouncementStatus;
+    },
+    signal?: AbortSignal,
+  ): Promise<ApiPaginatedResponse<Announcement>> {
     const response = await apiClient.get<ApiPaginatedResponse<Announcement>>("/announcements", {
       params: query,
+      signal,
     });
     return response.data;
   },

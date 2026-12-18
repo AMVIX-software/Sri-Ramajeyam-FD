@@ -74,9 +74,10 @@ export const obligationsService = {
     return response.data;
   },
 
-  async listMine(query?: ObligationQuery): Promise<ApiPaginatedResponse<SafeObligation>> {
+  async listMine(query?: ObligationQuery, signal?: AbortSignal): Promise<ApiPaginatedResponse<SafeObligation>> {
     const response = await apiClient.get<ApiPaginatedResponse<SafeObligation>>("/obligations/me", {
       params: query,
+      signal,
     });
     return response.data;
   },
@@ -105,9 +106,10 @@ export const obligationsService = {
 };
 
 export const collectionsService = {
-  async list(query?: CollectionQuery): Promise<ApiPaginatedResponse<CollectionItemView>> {
+  async list(query?: CollectionQuery, signal?: AbortSignal): Promise<ApiPaginatedResponse<CollectionItemView>> {
     const response = await apiClient.get<ApiPaginatedResponse<CollectionItemView>>("/collections", {
       params: query,
+      signal,
     });
     return response.data;
   },
@@ -144,19 +146,23 @@ export const collectionsService = {
 };
 
 export const paymentsService = {
-  async list(query?: {
-    page?: number;
-    limit?: number;
-    groupId?: string;
-    memberId?: string;
-    status?: BackendPaymentStatus;
-    paymentMethod?: BackendPaymentMethod;
-    fromDate?: string;
-    toDate?: string;
-    search?: string;
-  }): Promise<ApiPaginatedResponse<SafePayment>> {
+  async list(
+    query?: {
+      page?: number;
+      limit?: number;
+      groupId?: string;
+      memberId?: string;
+      status?: BackendPaymentStatus;
+      paymentMethod?: BackendPaymentMethod;
+      fromDate?: string;
+      toDate?: string;
+      search?: string;
+    },
+    signal?: AbortSignal,
+  ): Promise<ApiPaginatedResponse<SafePayment>> {
     const response = await apiClient.get<ApiPaginatedResponse<SafePayment>>("/payments", {
       params: query,
+      signal,
     });
     return response.data;
   },

@@ -13,9 +13,10 @@ export interface UserListQuery {
 }
 
 export const usersService = {
-  async list(query?: UserListQuery): Promise<ApiPaginatedResponse<SafeUser>> {
+  async list(query?: UserListQuery, signal?: AbortSignal): Promise<ApiPaginatedResponse<SafeUser>> {
     const response = await apiClient.get<ApiPaginatedResponse<SafeUser>>("/users", {
       params: query,
+      signal,
     });
     return response.data;
   },

@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import type { ColumnDef } from "@tanstack/react-table";
+import { toast } from "@/lib/toast";
 import { Calendar, CheckCircle2, Plus, RefreshCw } from "lucide-react";
-import { ConfirmDialog, ErrorState, LoadingState } from "@/components/common/CommonUi";
+import { ConfirmDialog } from "@/components/common/CommonUi";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { DataTable, DataTableColumnHeader } from "@/components/tables";
 import {
   Button,
   Card,
@@ -216,6 +218,106 @@ export function FundChitGroupsTermsPanel({
       toast.error(getErrorMessage(err));
     }
   };
+
+  const calendarColumns = useMemo<ColumnDef<SafeFundChitCycle, unknown>[]>(
+    () => [
+      {
+        accessorKey: "cycleNumber",
+        enableSorting: true,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("fundChitAdmin.groupsTerms.colCycle")} />
+        ),
+        cell: ({ row }) => (
+          <span className="font-semibold">
+            {t("fundChitAdmin.groupsTerms.cycleN", { cycle: row.original.cycleNumber })}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "collectionDate",
+        enableSorting: true,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t("fundChitAdmin.groupsTerms.colCollectionDateIst")}
+          />
+        ),
+        cell: ({ row }) => (
+          <span className="tabular-nums">
+            {formatDateDDMMYYYY(row.original.collectionDate)}
+            {row.original.isManuallyAdjusted && (
+              <span className="ml-1.5 text-[10px] text-[#D97706]">
+                {t("fundChitAdmin.groupsTerms.corrected")}
+              </span>
+            )}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "normalDueDate",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t("fundChitAdmin.groupsTerms.colNormalDue")}
+          />
+        ),
+        cell: ({ row }) => (
+          <span className="tabular-nums">{formatDateDDMMYYYY(row.original.normalDueDate)}</span>
+        ),
+      },
+      {
+        accessorKey: "noPaymentExtendedDueDate",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t("fundChitAdmin.groupsTerms.colExtended")}
+          />
+        ),
+        cell: ({ row }) => (
+          <span className="tabular-nums">
+            {formatDateDDMMYYYY(row.original.noPaymentExtendedDueDate)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "calendarSource",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("fundChitAdmin.groupsTerms.colSource")} />
+        ),
+        cell: ({ row }) => (
+          <span className="text-[11px] text-[var(--text-secondary)]">
+            {row.original.calendarSource}
+          </span>
+        ),
+      },
+      {
+        id: "actions",
+        enableSorting: false,
+        header: () => (
+          <span className="block text-right">{t("fundChitAdmin.groupsTerms.colCorrection")}</span>
+        ),
+        cell: ({ row }) => (
+          <div className="text-right">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setCorrectCycle(row.original);
+                setCorrectDate(row.original.collectionDate);
+                setCorrectReason("");
+              }}
+            >
+              {t("fundChitAdmin.groupsTerms.correctDate")}
+            </Button>
+          </div>
+        ),
+      },
+    ],
+    [t],
+  );
 
   const terms = termsQuery.data?.data ?? [];
   const activeTerm = terms.find((x) => x.id === selectedTermId) ?? terms[0] ?? null;
@@ -479,64 +581,21 @@ export function FundChitGroupsTermsPanel({
                 })}
               </CardTitle>
             </CardHeader>
-            <CardContent className="p-0 overflow-x-auto max-h-80 overflow-y-auto">
-              {calendarQuery.isLoading ? (
-                <LoadingState rows={3} />
-              ) : calendarQuery.isError ? (
-                <ErrorState error={calendarQuery.error} />
-              ) : cycles.length === 0 ? (
-                <div className="p-5 text-xs text-[var(--text-secondary)]">
-                  {t("fundChitAdmin.groupsTerms.calendarEmptyPrefix")}{" "}
-                  <strong>{t("fundChitAdmin.groupsTerms.generateCalendar")}</strong>{" "}
-                  {t("fundChitAdmin.groupsTerms.calendarEmptySuffix")}
-                </div>
-              ) : (
-                <table className="w-full text-left text-xs">
-                  <thead className="sticky top-0 bg-[var(--surface)] border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
-                    <tr>
-                      <th className="px-4 py-2">{t("fundChitAdmin.groupsTerms.colCycle")}</th>
-                      <th className="px-4 py-2">{t("fundChitAdmin.groupsTerms.colCollectionDateIst")}</th>
-                      <th className="px-4 py-2">{t("fundChitAdmin.groupsTerms.colNormalDue")}</th>
-                      <th className="px-4 py-2">{t("fundChitAdmin.groupsTerms.colExtended")}</th>
-                      <th className="px-4 py-2">{t("fundChitAdmin.groupsTerms.colSource")}</th>
-                      <th className="px-4 py-2 text-right">{t("fundChitAdmin.groupsTerms.colCorrection")}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border-soft)]">
-                    {cycles.map((c) => (
-                      <tr key={c.id}>
-                        <td className="px-4 py-2 font-semibold">{t("fundChitAdmin.groupsTerms.cycleN", { cycle: c.cycleNumber })}</td>
-                        <td className="px-4 py-2 tabular-nums">
-                          {formatDateDDMMYYYY(c.collectionDate)}
-                          {c.isManuallyAdjusted && (
-                            <span className="ml-1.5 text-[10px] text-[#D97706]">{t("fundChitAdmin.groupsTerms.corrected")}</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-2 tabular-nums">{formatDateDDMMYYYY(c.normalDueDate)}</td>
-                        <td className="px-4 py-2 tabular-nums">
-                          {formatDateDDMMYYYY(c.noPaymentExtendedDueDate)}
-                        </td>
-                        <td className="px-4 py-2 text-[11px] text-[var(--text-secondary)]">
-                          {c.calendarSource}
-                        </td>
-                        <td className="px-4 py-2 text-right">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              setCorrectCycle(c);
-                              setCorrectDate(c.collectionDate);
-                              setCorrectReason("");
-                            }}
-                          >
-                            {t("fundChitAdmin.groupsTerms.correctDate")}
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+            <CardContent className="p-0">
+              <DataTable
+                columns={calendarColumns}
+                data={cycles}
+                getRowId={(c) => c.id}
+                manualSorting={false}
+                enableClientPagination={cycles.length > 25}
+                initialPageSize={25}
+                pageSizeOptions={[12, 25, 50]}
+                isLoading={calendarQuery.isLoading}
+                isError={calendarQuery.isError}
+                error={calendarQuery.error}
+                onRetry={() => void calendarQuery.refetch()}
+                emptyTitle={`${t("fundChitAdmin.groupsTerms.calendarEmptyPrefix")} ${t("fundChitAdmin.groupsTerms.generateCalendar")} ${t("fundChitAdmin.groupsTerms.calendarEmptySuffix")}`}
+              />
             </CardContent>
           </Card>
         </>

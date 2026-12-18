@@ -4,8 +4,9 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, CheckCheck } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { EmptyState, ErrorState, LoadingState } from "@/components/common/CommonUi";
+import { DataTablePagination } from "@/components/tables";
 import { Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
 import { queryKeys } from "@/hooks/queries/query-keys";
 import { useAppPreferences } from "@/i18n/I18nContext";
@@ -149,22 +150,16 @@ export function NotificationList() {
           </ul>
         )}
 
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
-            <span>{t("common.pageOf", { page, total: totalPages })}</span>
-            <div className="flex gap-2">
-              <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                {t("common.prev")}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                {t("common.next")}
-              </Button>
-            </div>
+        {meta && meta.total > 0 && (
+          <div className="-mx-5 -mb-5">
+            <DataTablePagination
+              page={meta.page}
+              limit={meta.limit}
+              total={meta.total}
+              totalPages={totalPages}
+              onPageChange={setPage}
+              disabled={query.isFetching}
+            />
           </div>
         )}
       </CardContent>

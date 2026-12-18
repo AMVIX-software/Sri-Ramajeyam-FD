@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { Suspense, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Check, PiggyBank, Plus, XCircle } from "lucide-react";
 import { MemberShell } from "@/components/layouts/MemberShell";
 import { EmptyState, ErrorState, LoadingState } from "@/components/common/CommonUi";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Button,
   Card,
@@ -21,6 +22,7 @@ import {
 import { fundChitService } from "@/services/fund-chit.service";
 import { getErrorMessage } from "@/services/api-client";
 import { queryKeys } from "@/hooks/queries/query-keys";
+import { useUrlTabs } from "@/hooks/useUrlTabs";
 import { useAppPreferences } from "@/i18n/I18nContext";
 import {
   formatBpsToPercent,
@@ -31,9 +33,16 @@ import {
 } from "@/lib/format";
 import type { SafeFundRequest } from "@/types/backend";
 
-export default function MemberFundChitPage() {
+const MEMBER_SAVINGS_TABS = ["enrollments", "requests", "repayments", "settlements"] as const;
+type MemberSavingsTab = (typeof MEMBER_SAVINGS_TABS)[number];
+
+function MemberFundChitContent() {
   const { t } = useAppPreferences();
   const queryClient = useQueryClient();
+  const { activeTab, setActiveTab } = useUrlTabs<MemberSavingsTab>({
+    allowedTabs: MEMBER_SAVINGS_TABS,
+    defaultTab: "enrollments",
+  });
 
   const [fundReqOpen, setFundReqOpen] = useState(false);
   const [reqEnrollmentId, setReqEnrollmentId] = useState("");
@@ -52,26 +61,31 @@ export default function MemberFundChitPage() {
   const requestsQuery = useQuery({
     queryKey: queryKeys.fundChit.myFundRequests(),
     queryFn: () => fundChitService.listMyFundRequests({ limit: 50 }),
+    enabled: activeTab === "requests",
   });
 
   const agreementsQuery = useQuery({
     queryKey: queryKeys.fundChit.myFundAgreements(),
     queryFn: () => fundChitService.listMyFundAgreements({ limit: 50 }),
+    enabled: activeTab === "repayments",
   });
 
   const interestDuesQuery = useQuery({
     queryKey: queryKeys.fundChit.myInterestDues(),
     queryFn: () => fundChitService.listMyFundInterestDues({ limit: 50 }),
+    enabled: activeTab === "repayments",
   });
 
   const penaltiesQuery = useQuery({
     queryKey: queryKeys.fundChit.myPenalties(),
     queryFn: () => fundChitService.listMyPenalties({ limit: 50 }),
+    enabled: activeTab === "repayments",
   });
 
   const settlementsQuery = useQuery({
     queryKey: queryKeys.fundChit.mySettlements(),
     queryFn: () => fundChitService.listMySettlements({ limit: 50 }),
+    enabled: activeTab === "settlements",
   });
 
   const invalidate = () => {
@@ -191,196 +205,251 @@ export default function MemberFundChitPage() {
             icon={PiggyBank}
           />
         ) : (
-          <>
-            {/* My Fund Chit Enrollments */}
-            <Card>
-              <CardHeader>
-                <CardTitle>{t("memberPages.savings.enrollmentsHeading", { count: enrollments.length })}</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {enrollments.map((e) => (
-                  <div
-                    key={e.id}
-                    className="rounded-xl border border-[var(--border-soft)] p-3.5 text-xs flex flex-wrap justify-between gap-2"
-                  >
-                    <div>
-                      <span className="font-mono font-bold text-[#166534]">{e.enrollmentCode}</span>
-                      <p className="text-[var(--text-secondary)] mt-0.5">
-                        {t("memberPages.savings.enrollmentLine", {
-                          savings: formatPaiseToINR(e.savingsAmountPaise),
-                          total: formatPaiseToINR(e.totalScheduledSavingsPaise),
-                          cycle: e.joiningCycleNumber,
-                        })}
-                      </p>
-                    </div>
-                    <StatusBadge status={e.status} />
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
+          <Tabs value={activeTab} onValueChange={(nextTab) => setActiveTab(nextTab as MemberSavingsTab)}>
+            <TabsList ariaLabel={t("nav.mySavings")}>
+              <TabsTrigger value="enrollments" badge={enrollments.length}>
+                {t("memberPages.savings.tabs.enrollments")}
+              </TabsTrigger>
+              <TabsTrigger value="requests" badge={requests.length || undefined}>
+                {t("memberPages.savings.tabs.requests")}
+              </TabsTrigger>
+              <TabsTrigger value="repayments">
+                {t("memberPages.savings.tabs.interestRepayments")}
+              </TabsTrigger>
+              <TabsTrigger value="settlements">
+                {t("memberPages.savings.tabs.maturity")}
+              </TabsTrigger>
+            </TabsList>
 
-            {/* Fund Requests (incl. Pending Member Acceptance) */}
-            {requests.length > 0 && (
+            <TabsContent value="enrollments">
+              {/* My Fund Chit Enrollments */}
               <Card>
                 <CardHeader>
-                  <CardTitle>{t("memberPages.savings.requestsHeading", { count: requests.length })}</CardTitle>
+                  <CardTitle>{t("memberPages.savings.enrollmentsHeading", { count: enrollments.length })}</CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-3 text-xs">
-                  {requests.map((r) => (
+                <CardContent className="space-y-3">
+                  {enrollments.map((e) => (
                     <div
-                      key={r.id}
-                      className="rounded-xl border border-[var(--border-soft)] p-3.5 flex flex-wrap items-center justify-between gap-3"
+                      key={e.id}
+                      className="rounded-xl border border-[var(--border-soft)] p-3.5 text-xs flex flex-wrap justify-between gap-2"
                     >
                       <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold">{r.requestCode}</span>
-                          <StatusBadge status={r.status} />
-                        </div>
-                        <p className="text-[var(--text-secondary)] mt-1">
-                          {t("memberPages.savings.requested", {
-                            amount: formatPaiseToINR(r.requestedAmountPaise),
-                          })}
-                          {r.proposedAmountPaise
-                            ? ` • ${t("memberPages.savings.adminProposed", {
-                                amount: formatPaiseToINR(r.proposedAmountPaise),
-                                terms:
-                                  r.proposedInterestType === "PERCENTAGE"
-                                    ? formatBpsToPercent(r.proposedInterestRateBps)
-                                    : formatPaiseToINR(r.proposedFixedInterestPaise),
-                              })}`
-                            : null}
-                        </p>
-                      </div>
-                      {r.status === "AWAITING_MEMBER_ACCEPTANCE" && (
-                        <div className="flex gap-2">
-                          <Button
-                            size="sm"
-                            disabled={acceptTermsMut.isPending}
-                            onClick={() => acceptTermsMut.mutate(r)}
-                          >
-                            <Check className="h-3.5 w-3.5" /> {t("memberPages.savings.acceptTerms")}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="danger"
-                            disabled={declineTermsMut.isPending}
-                            onClick={() => declineTermsMut.mutate(r.id)}
-                          >
-                            <XCircle className="h-3.5 w-3.5" /> {t("memberPages.savings.decline")}
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
-            )}
-
-            {/* Fund Agreements & Interest & Penalties */}
-            {agreements.length > 0 && (
-              <Card>
-                <CardHeader>
-                  <CardTitle>{t("memberPages.savings.agreementsHeading", { count: agreements.length })}</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-2.5 text-xs">
-                  {agreements.map((ag) => (
-                    <div
-                      key={ag.id}
-                      className="rounded-xl border border-[var(--border-soft)] p-3 flex flex-wrap justify-between gap-2"
-                    >
-                      <div>
-                        <span className="font-mono font-semibold text-[#166534]">
-                          {ag.agreementCode}
-                        </span>
+                        <span className="font-mono font-bold text-[#166534]">{e.enrollmentCode}</span>
                         <p className="text-[var(--text-secondary)] mt-0.5">
-                          {t("memberPages.savings.agreementLine", {
-                            distributed: formatPaiseToINR(ag.totalDistributedPrincipalPaise),
-                            repaid: formatPaiseToINR(ag.totalPrincipalRepaidPaise),
-                            outstanding: formatPaiseToINR(ag.outstandingPrincipalPaise),
+                          {t("memberPages.savings.enrollmentLine", {
+                            savings: formatPaiseToINR(e.savingsAmountPaise),
+                            total: formatPaiseToINR(e.totalScheduledSavingsPaise),
+                            cycle: e.joiningCycleNumber,
                           })}
                         </p>
                       </div>
-                      <StatusBadge status={ag.agreementStatus} />
+                      <StatusBadge status={e.status} />
                     </div>
                   ))}
                 </CardContent>
               </Card>
-            )}
+            </TabsContent>
 
-            {interestDues.length > 0 && (
-              <Card>
-                <CardHeader>
-                  <CardTitle>{t("memberPages.savings.interestHeading", { count: interestDues.length })}</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-2 text-xs">
-                  {interestDues.map((d) => (
-                    <div key={d.id} className="rounded-xl border border-[var(--border-soft)] p-3 flex justify-between">
-                      <span>
-                        {t("memberPages.savings.interestLine", {
-                          code: d.interestDueCode,
-                          cycle: d.interestCycleNumber,
-                          date: formatDateDDMMYYYY(d.effectivePaymentDeadline),
-                        })}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <strong className="tabular-nums">{formatPaiseToINR(d.outstandingInterestPaise)}</strong>
-                        <StatusBadge status={d.isOverdue ? "OVERDUE" : d.status} />
+            <TabsContent value="requests">
+              {requestsQuery.isLoading ? (
+                <LoadingState rows={3} />
+              ) : requestsQuery.isError ? (
+                <ErrorState error={requestsQuery.error} onRetry={() => void requestsQuery.refetch()} />
+              ) : requests.length === 0 ? (
+                <Card>
+                  <CardContent className="p-6 text-xs text-[var(--text-secondary)]">
+                    {t("memberPages.savings.noRequests")}
+                  </CardContent>
+                </Card>
+              ) : (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>{t("memberPages.savings.requestsHeading", { count: requests.length })}</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3 text-xs">
+                    {requests.map((r) => (
+                      <div
+                        key={r.id}
+                        className="rounded-xl border border-[var(--border-soft)] p-3.5 flex flex-wrap items-center justify-between gap-3"
+                      >
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-bold">{r.requestCode}</span>
+                            <StatusBadge status={r.status} />
+                          </div>
+                          <p className="text-[var(--text-secondary)] mt-1">
+                            {t("memberPages.savings.requested", {
+                              amount: formatPaiseToINR(r.requestedAmountPaise),
+                            })}
+                            {r.proposedAmountPaise
+                              ? ` • ${t("memberPages.savings.adminProposed", {
+                                  amount: formatPaiseToINR(r.proposedAmountPaise),
+                                  terms:
+                                    r.proposedInterestType === "PERCENTAGE"
+                                      ? formatBpsToPercent(r.proposedInterestRateBps)
+                                      : formatPaiseToINR(r.proposedFixedInterestPaise),
+                                })}`
+                              : null}
+                          </p>
+                        </div>
+                        {r.status === "AWAITING_MEMBER_ACCEPTANCE" && (
+                          <div className="flex gap-2">
+                            <Button
+                              size="sm"
+                              disabled={acceptTermsMut.isPending}
+                              onClick={() => acceptTermsMut.mutate(r)}
+                            >
+                              <Check className="h-3.5 w-3.5" /> {t("memberPages.savings.acceptTerms")}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              disabled={declineTermsMut.isPending}
+                              onClick={() => declineTermsMut.mutate(r.id)}
+                            >
+                              <XCircle className="h-3.5 w-3.5" /> {t("memberPages.savings.decline")}
+                            </Button>
+                          </div>
+                        )}
                       </div>
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
-            )}
+                    ))}
+                  </CardContent>
+                </Card>
+              )}
+            </TabsContent>
 
-            {penalties.length > 0 && (
-              <Card>
-                <CardHeader>
-                  <CardTitle>{t("memberPages.savings.penaltiesHeading", { count: penalties.length })}</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-2 text-xs">
-                  {penalties.map((p) => (
-                    <div key={p.id} className="rounded-xl border border-[var(--border-soft)] p-3 flex justify-between">
-                      <span>
-                        {p.penaltyCode} ({p.sourceType} C{p.assessmentCycleNumber})
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <strong className="tabular-nums">
-                          {formatPaiseToINR(p.outstandingPenaltyAmountPaise)}
-                        </strong>
-                        <StatusBadge status={p.status} />
-                      </div>
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
-            )}
+            <TabsContent value="repayments" className="space-y-4">
+              {agreementsQuery.isLoading || interestDuesQuery.isLoading || penaltiesQuery.isLoading ? (
+                <LoadingState rows={3} />
+              ) : (
+                <>
+                  {agreements.length === 0 && interestDues.length === 0 && penalties.length === 0 && (
+                    <Card>
+                      <CardContent className="p-6 text-xs text-[var(--text-secondary)]">
+                        {t("memberPages.savings.noRepayments")}
+                      </CardContent>
+                    </Card>
+                  )}
 
-            {settlements.length > 0 && (
-              <Card>
-                <CardHeader>
-                  <CardTitle>{t("memberPages.savings.settlementsHeading", { count: settlements.length })}</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-2.5 text-xs">
-                  {settlements.map((s) => (
-                    <div key={s.id} className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3 space-y-1">
-                      <div className="flex justify-between font-semibold">
-                        <span>{s.settlementCode} ({s.settlementType})</span>
-                        <StatusBadge status={s.settlementStatus} />
+                  {agreements.length > 0 && (
+                    <Card>
+                      <CardHeader>
+                        <CardTitle>{t("memberPages.savings.agreementsHeading", { count: agreements.length })}</CardTitle>
+                      </CardHeader>
+                      <CardContent className="space-y-2.5 text-xs">
+                        {agreements.map((ag) => (
+                          <div
+                            key={ag.id}
+                            className="rounded-xl border border-[var(--border-soft)] p-3 flex flex-wrap justify-between gap-2"
+                          >
+                            <div>
+                              <span className="font-mono font-semibold text-[#166534]">
+                                {ag.agreementCode}
+                              </span>
+                              <p className="text-[var(--text-secondary)] mt-0.5">
+                                {t("memberPages.savings.agreementLine", {
+                                  distributed: formatPaiseToINR(ag.totalDistributedPrincipalPaise),
+                                  repaid: formatPaiseToINR(ag.totalPrincipalRepaidPaise),
+                                  outstanding: formatPaiseToINR(ag.outstandingPrincipalPaise),
+                                })}
+                              </p>
+                            </div>
+                            <StatusBadge status={ag.agreementStatus} />
+                          </div>
+                        ))}
+                      </CardContent>
+                    </Card>
+                  )}
+
+                  {interestDues.length > 0 && (
+                    <Card>
+                      <CardHeader>
+                        <CardTitle>{t("memberPages.savings.interestHeading", { count: interestDues.length })}</CardTitle>
+                      </CardHeader>
+                      <CardContent className="space-y-2 text-xs">
+                        {interestDues.map((d) => (
+                          <div key={d.id} className="rounded-xl border border-[var(--border-soft)] p-3 flex justify-between">
+                            <span>
+                              {t("memberPages.savings.interestLine", {
+                                code: d.interestDueCode,
+                                cycle: d.interestCycleNumber,
+                                date: formatDateDDMMYYYY(d.effectivePaymentDeadline),
+                              })}
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <strong className="tabular-nums">{formatPaiseToINR(d.outstandingInterestPaise)}</strong>
+                              <StatusBadge status={d.isOverdue ? "OVERDUE" : d.status} />
+                            </div>
+                          </div>
+                        ))}
+                      </CardContent>
+                    </Card>
+                  )}
+
+                  {penalties.length > 0 && (
+                    <Card>
+                      <CardHeader>
+                        <CardTitle>{t("memberPages.savings.penaltiesHeading", { count: penalties.length })}</CardTitle>
+                      </CardHeader>
+                      <CardContent className="space-y-2 text-xs">
+                        {penalties.map((p) => (
+                          <div key={p.id} className="rounded-xl border border-[var(--border-soft)] p-3 flex justify-between">
+                            <span>
+                              {p.penaltyCode} ({p.sourceType} C{p.assessmentCycleNumber})
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <strong className="tabular-nums">
+                                {formatPaiseToINR(p.outstandingPenaltyAmountPaise)}
+                              </strong>
+                              <StatusBadge status={p.status} />
+                            </div>
+                          </div>
+                        ))}
+                      </CardContent>
+                    </Card>
+                  )}
+                </>
+              )}
+            </TabsContent>
+
+            <TabsContent value="settlements">
+              {settlementsQuery.isLoading ? (
+                <LoadingState rows={3} />
+              ) : settlementsQuery.isError ? (
+                <ErrorState error={settlementsQuery.error} onRetry={() => void settlementsQuery.refetch()} />
+              ) : settlements.length === 0 ? (
+                <Card>
+                  <CardContent className="p-6 text-xs text-[var(--text-secondary)]">
+                    {t("memberPages.savings.noSettlements")}
+                  </CardContent>
+                </Card>
+              ) : (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>{t("memberPages.savings.settlementsHeading", { count: settlements.length })}</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-2.5 text-xs">
+                    {settlements.map((s) => (
+                      <div key={s.id} className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3 space-y-1">
+                        <div className="flex justify-between font-semibold">
+                          <span>{s.settlementCode} ({s.settlementType})</span>
+                          <StatusBadge status={s.settlementStatus} />
+                        </div>
+                        <p className="text-[var(--text-secondary)]">
+                          {t("memberPages.savings.settlementLine", {
+                            gross: formatPaiseToINR(s.grossScheduledMaturityPaise),
+                            ded: formatPaiseToINR(s.savingsDeductionPaise),
+                            net: formatPaiseToINR(s.netMaturityPayablePaise),
+                            pending: formatPaiseToINR(s.pendingSettlementPaise),
+                          })}
+                        </p>
                       </div>
-                      <p className="text-[var(--text-secondary)]">
-                        {t("memberPages.savings.settlementLine", {
-                          gross: formatPaiseToINR(s.grossScheduledMaturityPaise),
-                          ded: formatPaiseToINR(s.savingsDeductionPaise),
-                          net: formatPaiseToINR(s.netMaturityPayablePaise),
-                          pending: formatPaiseToINR(s.pendingSettlementPaise),
-                        })}
-                      </p>
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
-            )}
-          </>
+                    ))}
+                  </CardContent>
+                </Card>
+              )}
+            </TabsContent>
+          </Tabs>
         )}
       </div>
 
@@ -488,5 +557,19 @@ export default function MemberFundChitPage() {
         </form>
       </Modal>
     </MemberShell>
+  );
+}
+
+export default function MemberFundChitPage() {
+  return (
+    <Suspense
+      fallback={
+        <MemberShell title="">
+          <LoadingState rows={4} />
+        </MemberShell>
+      }
+    >
+      <MemberFundChitContent />
+    </Suspense>
   );
 }

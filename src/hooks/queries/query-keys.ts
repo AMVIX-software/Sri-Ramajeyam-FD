@@ -12,6 +12,7 @@ export const queryKeys = {
     all: ["members"] as const,
     me: ["members", "me"] as const,
     list: (filters?: Record<string, unknown>) => ["members", "list", filters ?? {}] as const,
+    search: (filters?: Record<string, unknown>) => ["members", "search", filters ?? {}] as const,
     detail: (id: string) => ["members", "detail", id] as const,
     enrollments: (id: string) => ["members", "enrollments", id] as const,
   },
@@ -160,6 +161,10 @@ export const queryKeys = {
   },
   dashboard: {
     all: ["dashboard"] as const,
+    adminOverview: (filters?: Record<string, unknown>) =>
+      ["dashboard", "admin", "overview", filters ?? {}] as const,
+    memberOverview: (filters?: Record<string, unknown>) =>
+      ["dashboard", "member", "overview", filters ?? {}] as const,
     admin: (section: string, filters?: Record<string, unknown>) =>
       ["dashboard", "admin", section, filters ?? {}] as const,
     member: (section: string, filters?: Record<string, unknown>) =>

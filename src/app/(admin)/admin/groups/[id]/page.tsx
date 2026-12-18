@@ -1,15 +1,21 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
-import { useParams } from "next/navigation";
-import Link from "next/link";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useParams, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
-import { CheckCircle2, Download, Edit3, Eye, Lock, Plus, ShieldAlert, Users, XCircle } from "lucide-react";
+import { toast } from "@/lib/toast";
+import { CalendarDays, CheckCircle2, Download, Edit3, HandCoins, Lock, ShieldAlert, Users } from "lucide-react";
 import { AdminShell } from "@/components/layouts/AdminShell";
 import { ConfirmDialog, ErrorState, LoadingState } from "@/components/common/CommonUi";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { ElaScheduleEditor } from "@/components/groups/ElaScheduleEditor";
+import { BulkEnrollmentModal } from "@/components/groups/BulkEnrollmentModal";
+import { GroupEnrollmentsTab } from "@/components/groups/GroupEnrollmentsTab";
+import { GroupPayoutsTab } from "@/components/groups/GroupPayoutsTab";
+import { GroupScheduleTab } from "@/components/groups/GroupScheduleTab";
+import { DataTable, DataTableColumnHeader } from "@/components/tables";
+import type { ColumnDef } from "@tanstack/react-table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Button,
   Card,
@@ -22,11 +28,13 @@ import {
   Select,
 } from "@/components/ui/primitives";
 import { enrollmentsService, groupsService } from "@/services/groups.service";
-import { membersService } from "@/services/members.service";
 import { collectionsService, obligationsService, paymentsService } from "@/services/collections.service";
+import { payoutRequestsService, payoutsService } from "@/services/payouts.service";
 import { reportsService } from "@/services/reports.service";
 import { getErrorMessage } from "@/services/api-client";
 import { queryKeys } from "@/hooks/queries/query-keys";
+import { useUrlTabs } from "@/hooks/useUrlTabs";
+import { resolveActiveTab } from "@/lib/url-tabs";
 import { useAppPreferences } from "@/i18n/I18nContext";
 import {
   elaCyclesToEditableRows,
@@ -36,17 +44,26 @@ import {
 import { formatDateDDMMYYYY, formatPaiseToINR, rupeesToPaise, triggerBlobDownload } from "@/lib/format";
 import { canActivateGroup } from "@/lib/group-activation";
 import type {
+  ElaChitCycle,
   ElaCollectionFrequency,
   ElaScheduleMode,
   GroupEnrollmentRow,
-  LateEnrollmentCalculationResult,
 } from "@/types/backend";
 
-export default function AdminGroupDetailsPage() {
+const ALL_GROUP_TABS = ["enrollments", "payouts", "schedule", "overview"] as const;
+const REGULAR_GROUP_TABS = ["enrollments", "payouts", "schedule"] as const;
+const ELA_GROUP_TABS = ["overview", "schedule"] as const;
+
+function AdminGroupDetailsContent() {
   const { t } = useAppPreferences();
   const params = useParams<{ id: string }>();
   const groupId = params.id;
+  const searchParams = useSearchParams();
   const queryClient = useQueryClient();
+  const { setActiveTab } = useUrlTabs({
+    allowedTabs: ALL_GROUP_TABS,
+    defaultTab: "enrollments",
+  });
 
   const [activateConfirmOpen, setActivateConfirmOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -65,9 +82,6 @@ export default function AdminGroupDetailsPage() {
   const [editElaErrors, setEditElaErrors] = useState<string[]>([]);
 
   const [enrollOpen, setEnrollOpen] = useState(false);
-  const [selectedMemberId, setSelectedMemberId] = useState("");
-  const [joiningMonthNumber, setJoiningMonthNumber] = useState("1");
-  const [latePreview, setLatePreview] = useState<LateEnrollmentCalculationResult | null>(null);
   const [inspectEnrollment, setInspectEnrollment] = useState<GroupEnrollmentRow | null>(null);
 
   const groupQuery = useQuery({
@@ -106,35 +120,55 @@ export default function AdminGroupDetailsPage() {
     }
   }, [groupQuery.data]);
 
+  const isElaType = groupQuery.data?.type === "ELA_CHIT";
+  const rawTabParam = searchParams.get("tab");
+  const activeRegularTab = resolveActiveTab(rawTabParam, REGULAR_GROUP_TABS, "enrollments");
+  const activeElaTab = resolveActiveTab(rawTabParam, ELA_GROUP_TABS, "overview");
+  const isRegularLoaded = Boolean(groupQuery.data) && !isElaType;
+
   const fundBalanceQuery = useQuery({
     queryKey: queryKeys.groups.fundBalance(groupId),
     queryFn: () => groupsService.getFundBalance(groupId),
+    enabled: isRegularLoaded,
   });
 
   const enrollmentsQuery = useQuery({
     queryKey: queryKeys.groups.enrollments(groupId),
     queryFn: () => groupsService.listEnrollments(groupId),
+    enabled: isRegularLoaded,
   });
 
   const reservationsQuery = useQuery({
     queryKey: queryKeys.groups.fundReservations(groupId, "ACTIVE"),
     queryFn: () => groupsService.getFundReservations(groupId, "ACTIVE"),
-  });
-
-  const membersQuery = useQuery({
-    queryKey: queryKeys.members.list({ limit: 100, status: "ACTIVE" }),
-    queryFn: () => membersService.list({ limit: 100, status: "ACTIVE" }),
-    enabled: enrollOpen,
+    enabled: isRegularLoaded,
   });
 
   const groupCollectionsQuery = useQuery({
     queryKey: queryKeys.collections.list({ groupId, limit: 100 }),
     queryFn: () => collectionsService.listByGroup(groupId, { limit: 100 }),
+    enabled: isRegularLoaded && activeRegularTab === "enrollments",
   });
 
   const groupPaymentsQuery = useQuery({
     queryKey: queryKeys.payments.list({ groupId, limit: 50 }),
     queryFn: () => paymentsService.list({ groupId, limit: 50 }),
+    enabled: isRegularLoaded && activeRegularTab === "enrollments",
+  });
+
+  const canLoadPayouts =
+    isRegularLoaded && activeRegularTab === "payouts" && groupQuery.data?.status !== "DRAFT";
+
+  const payoutRequestsQuery = useQuery({
+    queryKey: queryKeys.payoutRequests.list({ groupId, limit: 100 }),
+    queryFn: () => payoutRequestsService.list({ groupId, limit: 100 }),
+    enabled: canLoadPayouts,
+  });
+
+  const payoutsQuery = useQuery({
+    queryKey: queryKeys.payouts.list({ groupId, limit: 100 }),
+    queryFn: () => payoutsService.list({ groupId, limit: 100 }),
+    enabled: canLoadPayouts,
   });
 
   const inspectObligationsQuery = useQuery({
@@ -149,6 +183,10 @@ export default function AdminGroupDetailsPage() {
     void queryClient.invalidateQueries({ queryKey: queryKeys.groups.enrollments(groupId) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.groups.fundBalance(groupId) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.groups.fundReservations(groupId, "ACTIVE") });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.payoutRequests.all });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.payouts.all });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.collections.all });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.payments.all });
     void queryClient.invalidateQueries({ queryKey: queryKeys.groups.all });
     void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
     void queryClient.invalidateQueries({ queryKey: queryKeys.members.all });
@@ -216,35 +254,6 @@ export default function AdminGroupDetailsPage() {
     onError: (err) => toast.error(getErrorMessage(err)),
   });
 
-  const previewLateMutation = useMutation({
-    mutationFn: () =>
-      enrollmentsService.previewLateJoining({
-        groupId,
-        joiningMonthNumber: Math.max(1, Number(joiningMonthNumber) || 1),
-      }),
-    onSuccess: (res) => setLatePreview(res),
-    onError: (err) => toast.error(getErrorMessage(err)),
-  });
-
-  const createEnrollmentMutation = useMutation({
-    mutationFn: () => {
-      if (!selectedMemberId) throw new Error(t("adminOps.groupDetail.selectMemberFirst"));
-      return enrollmentsService.create({
-        memberId: selectedMemberId,
-        groupId,
-        joiningMonthNumber: Math.max(1, Number(joiningMonthNumber) || 1),
-      });
-    },
-    onSuccess: (created) => {
-      toast.success(t("adminOps.groupDetail.enrollmentCreated", { code: created.enrollmentCode }));
-      setEnrollOpen(false);
-      setLatePreview(null);
-      invalidateAllGroup();
-      void queryClient.invalidateQueries({ queryKey: queryKeys.obligations.all });
-    },
-    onError: (err) => toast.error(getErrorMessage(err)),
-  });
-
   const cancelEnrollmentMutation = useMutation({
     mutationFn: (enrollmentId: string) => enrollmentsService.cancel(enrollmentId),
     onSuccess: () => {
@@ -274,6 +283,123 @@ export default function AdminGroupDetailsPage() {
     }
   };
 
+  const enrollments = useMemo(() => enrollmentsQuery.data ?? [], [enrollmentsQuery.data]);
+  const reservations = useMemo(() => reservationsQuery.data ?? [], [reservationsQuery.data]);
+  const groupObligations = useMemo(
+    () => groupCollectionsQuery.data?.data ?? [],
+    [groupCollectionsQuery.data?.data],
+  );
+  const groupPayments = groupPaymentsQuery.data?.data ?? [];
+  const payoutRequests = payoutRequestsQuery.data?.data ?? [];
+  const payouts = payoutsQuery.data?.data ?? [];
+
+  const enrollmentMap = useMemo(() => {
+    const map = new Map<string, GroupEnrollmentRow>();
+    for (const enr of enrollments) {
+      map.set(enr.enrollmentId, enr);
+    }
+    return map;
+  }, [enrollments]);
+
+  const memberChitCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const enr of enrollments) {
+      map.set(enr.member.id, (map.get(enr.member.id) ?? 0) + 1);
+    }
+    return map;
+  }, [enrollments]);
+
+  const enrollmentOblTotals = useMemo(() => {
+    const map = new Map<
+      string,
+      { duePaise: number; paidPaise: number; outstandingPaise: number }
+    >();
+    for (const obl of groupObligations) {
+      const cur = map.get(obl.enrollmentId) ?? {
+        duePaise: 0,
+        paidPaise: 0,
+        outstandingPaise: 0,
+      };
+      cur.duePaise += obl.totalDuePaise;
+      cur.paidPaise += obl.paidAmountPaise;
+      cur.outstandingPaise += obl.outstandingAmountPaise;
+      map.set(obl.enrollmentId, cur);
+    }
+    return map;
+  }, [groupObligations]);
+
+  const elaColumns = useMemo<ColumnDef<ElaChitCycle, unknown>[]>(
+    () => [
+      {
+        accessorKey: "cycleNumber",
+        enableSorting: true,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("adminOps.unifiedNew.ela.colCycle")} />
+        ),
+        cell: ({ row }) => (
+          <span className="font-semibold tabular-nums">
+            {t("adminOps.unifiedNew.ela.cycleLabel", { cycle: row.original.cycleNumber })}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "monthLabel",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("adminOps.unifiedNew.ela.colMonthLabel")} />
+        ),
+        cell: ({ row }) => (
+          <span className="text-[var(--text-secondary)]">{row.original.monthLabel ?? "—"}</span>
+        ),
+      },
+      {
+        accessorKey: "dueDate",
+        enableSorting: true,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title={t("adminOps.unifiedNew.ela.colDueDateOpt")} />
+        ),
+        cell: ({ row }) => (
+          <span className="tabular-nums text-[var(--text-secondary)]">
+            {row.original.dueDate ? formatDateDDMMYYYY(row.original.dueDate) : "—"}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "contributionPaise",
+        enableSorting: true,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t("adminOps.unifiedNew.ela.colContribution")}
+            align="right"
+          />
+        ),
+        cell: ({ row }) => (
+          <span className="block text-right font-semibold tabular-nums">
+            {formatPaiseToINR(row.original.contributionPaise)}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "scheduledPayoutPaise",
+        enableSorting: true,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t("adminOps.unifiedNew.ela.colPayout")}
+            align="right"
+          />
+        ),
+        cell: ({ row }) => (
+          <span className="block text-right font-semibold tabular-nums text-[#166534]">
+            {formatPaiseToINR(row.original.scheduledPayoutPaise)}
+          </span>
+        ),
+      },
+    ],
+    [t],
+  );
+
   if (groupQuery.isLoading) {
     return (
       <AdminShell title={t("adminOps.groupDetail.title")}>
@@ -292,31 +418,6 @@ export default function AdminGroupDetailsPage() {
 
   const group = groupQuery.data;
   const fb = fundBalanceQuery.data;
-  const enrollments = enrollmentsQuery.data ?? [];
-  const reservations = reservationsQuery.data ?? [];
-  const groupObligations = groupCollectionsQuery.data?.data ?? [];
-  const groupPayments = groupPaymentsQuery.data?.data ?? [];
-
-  const memberChitCounts = new Map<string, number>();
-  for (const enr of enrollments) {
-    memberChitCounts.set(enr.member.id, (memberChitCounts.get(enr.member.id) ?? 0) + 1);
-  }
-
-  const enrollmentOblTotals = new Map<
-    string,
-    { duePaise: number; paidPaise: number; outstandingPaise: number }
-  >();
-  for (const obl of groupObligations) {
-    const cur = enrollmentOblTotals.get(obl.enrollmentId) ?? {
-      duePaise: 0,
-      paidPaise: 0,
-      outstandingPaise: 0,
-    };
-    cur.duePaise += obl.totalDuePaise;
-    cur.paidPaise += obl.paidAmountPaise;
-    cur.outstandingPaise += obl.outstandingAmountPaise;
-    enrollmentOblTotals.set(obl.enrollmentId, cur);
-  }
 
   const openEditModal = () => {
     setEditName(group.name);
@@ -400,292 +501,223 @@ export default function AdminGroupDetailsPage() {
         </Card>
 
         {isElaGroup ? (
-          <>
-            <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50/70 dark:bg-amber-950/30 p-3.5 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
-              <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5 text-[#D97706]" />
-              <div>
-                <p className="font-semibold">{t("adminOps.groupDetail.elaPolicyTitle")}</p>
-                <p className="mt-0.5">{t("adminOps.groupDetail.elaPolicyDescription")}</p>
-              </div>
-            </div>
+          <Tabs
+            value={activeElaTab}
+            onValueChange={(nextTab) =>
+              setActiveTab(nextTab as (typeof ELA_GROUP_TABS)[number])
+            }
+          >
+            <TabsList ariaLabel={t("adminOps.groupDetail.tabs.elaAriaLabel")}>
+              <TabsTrigger value="overview" icon={<ShieldAlert className="h-3.5 w-3.5" />}>
+                {t("adminOps.groupDetail.tabs.overview")}
+              </TabsTrigger>
+              <TabsTrigger
+                value="schedule"
+                badge={elaCycles.length}
+                icon={<CalendarDays className="h-3.5 w-3.5" />}
+              >
+                {t("adminOps.groupDetail.tabs.payoutSchedule")}
+              </TabsTrigger>
+            </TabsList>
 
-            <Card>
-              <CardHeader>
-                <CardTitle>
-                  {t("adminOps.groupDetail.elaScheduleHeading", { count: elaCycles.length })}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-0 overflow-x-auto">
-                {elaCycles.length === 0 ? (
-                  <div className="p-5 text-xs text-[var(--text-secondary)]">
-                    {t("adminOps.groupDetail.elaEmptySchedule")}
+            <TabsContent value="overview" className="space-y-4">
+              <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50/70 dark:bg-amber-950/30 p-3.5 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
+                <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5 text-[#D97706]" />
+                <div>
+                  <p className="font-semibold">{t("adminOps.groupDetail.elaPolicyTitle")}</p>
+                  <p className="mt-0.5">{t("adminOps.groupDetail.elaPolicyDescription")}</p>
+                </div>
+              </div>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>{t("adminOps.groupDetail.tabs.overview")}</CardTitle>
+                </CardHeader>
+                <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+                  <div className="rounded-xl border border-[var(--border-soft)] p-3">
+                    <span className="text-[var(--text-secondary)] block">{t("common.status")}</span>
+                    <div className="mt-1">
+                      <StatusBadge status={group.status} />
+                    </div>
                   </div>
-                ) : (
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-[var(--bg-canvas)] border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
-                      <tr>
-                        <th className="px-4 py-2.5">{t("adminOps.unifiedNew.ela.colCycle")}</th>
-                        <th className="px-4 py-2.5">{t("adminOps.unifiedNew.ela.colMonthLabel")}</th>
-                        <th className="px-4 py-2.5">{t("adminOps.unifiedNew.ela.colDueDateOpt")}</th>
-                        <th className="px-4 py-2.5 text-right">{t("adminOps.unifiedNew.ela.colContribution")}</th>
-                        <th className="px-4 py-2.5 text-right">{t("adminOps.unifiedNew.ela.colPayout")}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[var(--border-soft)]">
-                      {elaCycles.map((c) => (
-                        <tr key={c.cycleNumber}>
-                          <td className="px-4 py-2 font-semibold tabular-nums">
-                            {t("adminOps.unifiedNew.ela.cycleLabel", { cycle: c.cycleNumber })}
-                          </td>
-                          <td className="px-4 py-2 text-[var(--text-secondary)]">
-                            {c.monthLabel ?? "—"}
-                          </td>
-                          <td className="px-4 py-2 tabular-nums text-[var(--text-secondary)]">
-                            {c.dueDate ? formatDateDDMMYYYY(c.dueDate) : "—"}
-                          </td>
-                          <td className="px-4 py-2 text-right font-semibold tabular-nums">
-                            {formatPaiseToINR(c.contributionPaise)}
-                          </td>
-                          <td className="px-4 py-2 text-right font-semibold tabular-nums text-[#166534]">
-                            {formatPaiseToINR(c.scheduledPayoutPaise)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-              </CardContent>
-            </Card>
-          </>
-        ) : (
-          <>
-
-        {/* Financial & Cash Position Cards */}
-        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-          <Card>
-            <CardContent>
-              <span className="text-xs text-[var(--text-secondary)] block">{t("adminOps.groupDetail.actualCash")}</span>
-              <span className="text-xl font-bold tabular-nums text-[#166534]">
-                {formatPaiseToINR(fb?.actualCashBalancePaise ?? 0)}
-              </span>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent>
-              <span className="text-xs text-[var(--text-secondary)] block">
-                {t("adminOps.groupDetail.reservedAvailable", { count: reservations.length })}
-              </span>
-              <span className="text-xl font-bold tabular-nums">
-                {formatPaiseToINR(fb?.reservedFundsPaise ?? 0)} /{" "}
-                <span className="text-[#166534]">{formatPaiseToINR(fb?.availableFundsPaise ?? 0)}</span>
-              </span>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent>
-              <span className="text-xs text-[var(--text-secondary)] block">
-                {t("adminOps.groupDetail.contributionsCollected")}
-              </span>
-              <span className="text-xl font-bold tabular-nums">
-                {formatPaiseToINR(fb?.totalCollectionsPaise ?? 0)}
-              </span>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent>
-              <span className="text-xs text-[var(--text-secondary)] block">
-                {t("adminOps.groupDetail.outstandingDues")}
-              </span>
-              <span className="text-xl font-bold tabular-nums text-[#D97706]">
-                {formatPaiseToINR(fb?.outstandingMemberInstallmentsPaise ?? 0)}
-              </span>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Enrollments Table */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Users className="h-4 w-4 text-[#166534]" />
-              <span>{t("adminOps.groupDetail.enrollmentsHeading", { count: enrollments.length })}</span>
-            </CardTitle>
-            <Button
-              size="sm"
-              disabled={group.status !== "DRAFT" && group.status !== "ACTIVE"}
-              onClick={() => {
-                setLatePreview(null);
-                setEnrollOpen(true);
-              }}
-            >
-              <Plus className="h-4 w-4" /> {t("adminOps.groupDetail.enrollAddSlot")}
-            </Button>
-          </CardHeader>
-          <CardContent className="p-0 overflow-x-auto">
-            {enrollments.length === 0 ? (
-              <div className="p-6 text-xs text-[var(--text-secondary)]">
-                {t("adminOps.groupDetail.noEnrollments")}
-              </div>
-            ) : (
-              <table className="w-full text-left text-xs sm:text-sm">
-                <thead>
-                  <tr className="border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
-                    <th className="px-5 py-3">{t("adminOps.groupDetail.enrollmentCode")}</th>
-                    <th className="px-4 py-3">{t("common.member")}</th>
-                    <th className="px-4 py-3">{t("adminOps.groupDetail.joiningMonth")}</th>
-                    <th className="px-4 py-3">{t("adminOps.groupDetail.payoutStatus")}</th>
-                    <th className="px-4 py-3">{t("adminOps.collections.totalOutstanding")}</th>
-                    <th className="px-4 py-3">{t("common.status")}</th>
-                    <th className="px-5 py-3 text-right">{t("adminOps.groupDetail.action")}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border-soft)]">
-                  {enrollments.map((enr) => {
-                    const memberCount = memberChitCounts.get(enr.member.id) ?? 1;
-                    const totals = enrollmentOblTotals.get(enr.enrollmentId);
-                    return (
-                      <tr key={enr.enrollmentId}>
-                        <td className="px-5 py-3 font-mono text-xs font-semibold">
-                          {enr.enrollmentCode} {t("adminOps.groupDetail.slot", { number: enr.enrollmentNumber })}
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <Link
-                              href={`/admin/members/${enr.member.id}`}
-                              className="font-semibold text-[#166534] hover:underline"
-                            >
-                              {enr.member.name}
-                            </Link>
-                            {memberCount > 1 && (
-                              <span className="rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-[#166534] dark:text-emerald-300 px-2 py-0.5 text-[10px] font-semibold">
-                                {t("adminOps.groupDetail.multiChitMemberBadge", { count: memberCount })}
-                              </span>
-                            )}
-                          </div>
-                          <span className="block text-[11px] text-[var(--text-secondary)]">
-                            {enr.member.memberCode} • {enr.member.phoneNumber}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 tabular-nums">{t("adminOps.groupDetail.monthN", { number: enr.joiningMonthNumber })}</td>
-                        <td className="px-4 py-3 text-xs">
-                          {enr.confirmedPayoutMonth
-                            ? t("adminOps.groupDetail.disbursedMonth", { number: enr.confirmedPayoutMonth })
-                            : t("adminOps.groupDetail.notReceived")}
-                        </td>
-                        <td className="px-4 py-3 text-xs tabular-nums">
-                          {totals
-                            ? t("adminOps.groupDetail.duePaidOutstanding", {
-                                due: formatPaiseToINR(totals.duePaise),
-                                paid: formatPaiseToINR(totals.paidPaise),
-                                outstanding: formatPaiseToINR(totals.outstandingPaise),
-                              })
-                            : "—"}
-                        </td>
-                        <td className="px-4 py-3">
-                          <StatusBadge status={enr.status} />
-                        </td>
-                        <td className="px-5 py-3 text-right whitespace-nowrap space-x-1.5">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setInspectEnrollment(enr)}
-                          >
-                            <Eye className="h-3.5 w-3.5" /> {t("adminOps.groupDetail.viewObligations")}
-                          </Button>
-                          {group.status === "DRAFT" &&
-                            enr.status === "ACTIVE" &&
-                            !enr.confirmedPayoutMonth && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={cancelEnrollmentMutation.isPending}
-                                onClick={() => cancelEnrollmentMutation.mutate(enr.enrollmentId)}
-                              >
-                                <XCircle className="h-3.5 w-3.5" /> {t("common.cancel")}
-                              </Button>
-                            )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Group Payment History */}
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              {t("adminOps.groupDetail.recentPaymentsForGroup", { count: groupPayments.length })}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-xs">
-            {groupPayments.length === 0 ? (
-              <p className="text-[var(--text-secondary)]">
-                {t("adminOps.groupDetail.noPaymentsForGroup")}
-              </p>
-            ) : (
-              groupPayments.slice(0, 15).map((p) => (
-                <div
-                  key={p.id}
-                  className="rounded-xl border border-[var(--border-soft)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
-                >
-                  <div>
-                    <span className="font-mono font-semibold text-[#166534]">{p.paymentCode}</span>
-                    <span className="text-[var(--text-secondary)] ml-2">
-                      {formatDateDDMMYYYY(p.paymentDate)} • {p.paymentMethod}
+                  <div className="rounded-xl border border-[var(--border-soft)] p-3">
+                    <span className="text-[var(--text-secondary)] block">{t("adminOps.unifiedNew.ela.colCycle")}</span>
+                    <span className="font-semibold text-sm tabular-nums mt-1 block">
+                      {elaCycles.length}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold tabular-nums">{formatPaiseToINR(p.receivedAmountPaise)}</span>
-                    <StatusBadge status={p.status} />
+                  <div className="rounded-xl border border-[var(--border-soft)] p-3">
+                    <span className="text-[var(--text-secondary)] block">{t("common.startMonth")}</span>
+                    <span className="font-semibold text-sm tabular-nums mt-1 block">
+                      {group.startMonth}
+                    </span>
                   </div>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
+                  <div className="rounded-xl border border-[var(--border-soft)] p-3">
+                    <span className="text-[var(--text-secondary)] block">{t("adminOps.groupDetail.dueDayLabel")}</span>
+                    <span className="font-semibold text-sm tabular-nums mt-1 block">
+                      {group.dueDay}
+                    </span>
+                  </div>
+                </CardContent>
+              </Card>
+            </TabsContent>
 
-        {/* Payout Schedule */}
-        {group.payoutSchedule && group.payoutSchedule.length > 0 && (
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                {t("adminOps.groupDetail.scheduleTitle", { first: formatPaiseToINR(group.firstMonthPayoutPaise), final: formatPaiseToINR(group.finalMonthPayoutPaise) })}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-0 overflow-x-auto max-h-96 overflow-y-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 bg-[var(--surface)] border-b border-[var(--border-soft)] text-[var(--text-secondary)]">
-                  <tr>
-                    <th className="px-4 py-2.5">{t("common.month")}</th>
-                    <th className="px-4 py-2.5">{t("adminOps.groupDetail.dueDate")}</th>
-                    <th className="px-4 py-2.5">{t("adminOps.groupDetail.baseContribution")}</th>
-                    <th className="px-4 py-2.5 text-right">{t("adminOps.groupDetail.applicablePayout")}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border-soft)]">
-                  {group.payoutSchedule.map((row) => (
-                    <tr key={row.monthNumber}>
-                      <td className="px-4 py-2 font-medium">
-                        M{row.monthNumber} ({row.monthLabel})
-                      </td>
-                      <td className="px-4 py-2 tabular-nums">{formatDateDDMMYYYY(row.dueDate)}</td>
-                      <td className="px-4 py-2 tabular-nums">
-                        {formatPaiseToINR(row.baseContributionPaise)}
-                      </td>
-                      <td className="px-4 py-2 text-right font-semibold tabular-nums text-[#166534]">
-                        {formatPaiseToINR(row.payoutAmountPaise)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </CardContent>
-          </Card>
-        )}
+            <TabsContent value="schedule">
+              <Card>
+                <CardHeader>
+                  <CardTitle>
+                    {t("adminOps.groupDetail.elaScheduleHeading", { count: elaCycles.length })}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="p-0">
+                  <DataTable
+                    columns={elaColumns}
+                    data={elaCycles}
+                    getRowId={(c) => String(c.cycleNumber)}
+                    manualSorting={false}
+                    enableClientPagination={elaCycles.length > 24}
+                    initialPageSize={24}
+                    emptyTitle={t("adminOps.groupDetail.elaEmptySchedule")}
+                  />
+                </CardContent>
+              </Card>
+            </TabsContent>
+          </Tabs>
+        ) : (
+          <>
+            {/* Financial & Cash Position Cards (Always Visible Above Tabs) */}
+            <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+              <Card>
+                <CardContent>
+                  <span className="text-xs text-[var(--text-secondary)] block">{t("adminOps.groupDetail.actualCash")}</span>
+                  <span className="text-xl font-bold tabular-nums text-[#166534]">
+                    {formatPaiseToINR(fb?.actualCashBalancePaise ?? 0)}
+                  </span>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent>
+                  <span className="text-xs text-[var(--text-secondary)] block">
+                    {t("adminOps.groupDetail.reservedAvailable", { count: reservations.length })}
+                  </span>
+                  <span className="text-xl font-bold tabular-nums">
+                    {formatPaiseToINR(fb?.reservedFundsPaise ?? 0)} /{" "}
+                    <span className="text-[#166534]">{formatPaiseToINR(fb?.availableFundsPaise ?? 0)}</span>
+                  </span>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent>
+                  <span className="text-xs text-[var(--text-secondary)] block">
+                    {t("adminOps.groupDetail.contributionsCollected")}
+                  </span>
+                  <span className="text-xl font-bold tabular-nums">
+                    {formatPaiseToINR(fb?.totalCollectionsPaise ?? 0)}
+                  </span>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent>
+                  <span className="text-xs text-[var(--text-secondary)] block">
+                    {t("adminOps.groupDetail.outstandingDues")}
+                  </span>
+                  <span className="text-xl font-bold tabular-nums text-[#D97706]">
+                    {formatPaiseToINR(fb?.outstandingMemberInstallmentsPaise ?? 0)}
+                  </span>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Three URL-Synced Tabs */}
+            <Tabs
+              value={activeRegularTab}
+              onValueChange={(nextTab) =>
+                setActiveTab(nextTab as (typeof REGULAR_GROUP_TABS)[number])
+              }
+            >
+              <TabsList ariaLabel={t("adminOps.groupDetail.tabs.regularAriaLabel")}>
+                <TabsTrigger
+                  value="enrollments"
+                  badge={enrollments.length || group.totalEnrollments}
+                  icon={<Users className="h-3.5 w-3.5" />}
+                >
+                  {t("adminOps.groupDetail.tabs.enrolledMembers")}
+                </TabsTrigger>
+                <TabsTrigger
+                  value="payouts"
+                  badge={
+                    payoutRequests.length > 0 || payouts.length > 0
+                      ? payoutRequests.length + payouts.length
+                      : undefined
+                  }
+                  icon={<HandCoins className="h-3.5 w-3.5" />}
+                >
+                  {t("adminOps.groupDetail.tabs.groupPayouts")}
+                </TabsTrigger>
+                <TabsTrigger
+                  value="schedule"
+                  badge={group.payoutSchedule?.length ?? group.durationMonths}
+                  icon={<CalendarDays className="h-3.5 w-3.5" />}
+                >
+                  {t("adminOps.groupDetail.tabs.payoutSchedule")}
+                </TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="enrollments">
+                <GroupEnrollmentsTab
+                  groupStatus={group.status}
+                  distinctMemberCount={group.distinctMemberCount}
+                  totalEnrollmentsCount={enrollments.length || group.totalEnrollments}
+                  enrollments={enrollments}
+                  isLoading={enrollmentsQuery.isLoading}
+                  isFetching={enrollmentsQuery.isFetching || groupCollectionsQuery.isFetching}
+                  isError={enrollmentsQuery.isError}
+                  error={enrollmentsQuery.error}
+                  onRetry={() => void enrollmentsQuery.refetch()}
+                  onRefresh={() => {
+                    void enrollmentsQuery.refetch();
+                    void groupCollectionsQuery.refetch();
+                    void groupPaymentsQuery.refetch();
+                    void fundBalanceQuery.refetch();
+                  }}
+                  onOpenBulkEnroll={() => setEnrollOpen(true)}
+                  onInspectEnrollment={setInspectEnrollment}
+                  onCancelEnrollment={(enrId) => cancelEnrollmentMutation.mutate(enrId)}
+                  isCancelling={cancelEnrollmentMutation.isPending}
+                  memberChitCounts={memberChitCounts}
+                  obligationTotalsMap={enrollmentOblTotals}
+                  recentPayments={groupPayments}
+                />
+              </TabsContent>
+
+              <TabsContent value="payouts">
+                <GroupPayoutsTab
+                  groupId={groupId}
+                  groupStatus={group.status}
+                  requests={payoutRequests}
+                  payouts={payouts}
+                  reservations={reservations}
+                  enrollmentMap={enrollmentMap}
+                  isLoading={payoutRequestsQuery.isLoading || payoutsQuery.isLoading}
+                  isError={payoutRequestsQuery.isError || payoutsQuery.isError}
+                  error={payoutRequestsQuery.error ?? payoutsQuery.error}
+                  onRetry={() => {
+                    void payoutRequestsQuery.refetch();
+                    void payoutsQuery.refetch();
+                  }}
+                />
+              </TabsContent>
+
+              <TabsContent value="schedule">
+                <GroupScheduleTab
+                  groupStatus={group.status}
+                  firstMonthPayoutPaise={group.firstMonthPayoutPaise}
+                  finalMonthPayoutPaise={group.finalMonthPayoutPaise}
+                  schedule={group.payoutSchedule ?? []}
+                  onExportPdf={() => void exportGroupStatement("pdf")}
+                />
+              </TabsContent>
+            </Tabs>
           </>
         )}
       </div>
@@ -946,91 +978,26 @@ export default function AdminGroupDetailsPage() {
         </form>
       </Modal>
 
-      {/* Enroll Member / Late-Joining Modal */}
-      <Modal
+      {/* Bulk Enroll Members / Add Multiple Chits Modal */}
+      <BulkEnrollmentModal
         open={enrollOpen}
         onClose={() => setEnrollOpen(false)}
-        title={t("adminOps.groupDetail.enrollTitle")}
-        description={t("adminOps.groupDetail.enrollDescription")}
-      >
-        <div className="space-y-4">
-          <div>
-            <Label htmlFor="enr-member" required>
-              {t("adminOps.groupDetail.selectMember")}
-            </Label>
-            <Select
-              id="enr-member"
-              value={selectedMemberId}
-              onChange={(e) => setSelectedMemberId(e.target.value)}
-            >
-              <option value="">{t("adminOps.groupDetail.chooseMember")}</option>
-              {(membersQuery.data?.data ?? []).map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name} ({m.memberCode})
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div>
-            <Label htmlFor="enr-month" required>
-              {t("adminOps.groupDetail.joiningMonthLabel", { max: group.durationMonths })}
-            </Label>
-            <Input
-              id="enr-month"
-              type="number"
-              min={1}
-              max={group.durationMonths}
-              value={joiningMonthNumber}
-              onChange={(e) => {
-                setJoiningMonthNumber(e.target.value);
-                setLatePreview(null);
-              }}
-            />
-          </div>
-
-          {Number(joiningMonthNumber) > 1 && (
-            <div className="space-y-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={previewLateMutation.isPending}
-                onClick={() => previewLateMutation.mutate()}
-              >
-                {t("adminOps.groupDetail.previewLate")}
-              </Button>
-              {latePreview && (
-                <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs space-y-1">
-                  <p>
-                    {t("adminOps.groupDetail.previousDue", { count: latePreview.previousInstallmentCount })}:{" "}
-                    <strong>{formatPaiseToINR(latePreview.previousMonthDuesPaise)}</strong>
-                  </p>
-                  <p>
-                    {t("adminOps.groupDetail.joiningDue")}:{" "}
-                    <strong>{formatPaiseToINR(latePreview.currentMonthDuePaise)}</strong>
-                  </p>
-                  <p>
-                    {t("adminOps.groupDetail.totalPayable")}:{" "}
-                    <strong>{formatPaiseToINR(latePreview.totalJoiningMonthPayablePaise)}</strong>
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
-
-          <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-soft)]">
-            <Button variant="outline" onClick={() => setEnrollOpen(false)}>
-              {t("common.cancel")}
-            </Button>
-            <Button
-              disabled={createEnrollmentMutation.isPending || !selectedMemberId}
-              onClick={() => createEnrollmentMutation.mutate()}
-            >
-              {createEnrollmentMutation.isPending ? t("adminOps.groupDetail.enrolling") : t("adminOps.groupDetail.confirmEnrollment")}
-            </Button>
-          </div>
-        </div>
-      </Modal>
+        group={group}
+      />
     </AdminShell>
+  );
+}
+
+export default function AdminGroupDetailsPage() {
+  return (
+    <Suspense
+      fallback={
+        <AdminShell title="">
+          <LoadingState rows={6} />
+        </AdminShell>
+      }
+    >
+      <AdminGroupDetailsContent />
+    </Suspense>
   );
 }

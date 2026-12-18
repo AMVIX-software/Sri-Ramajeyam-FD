@@ -11,6 +11,7 @@ import { formatDateTimeIST } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { notificationsService, type AppNotification } from "@/services/notifications.service";
 import { safeActionUrl, useNotificationText } from "@/components/notifications/useNotificationText";
+import { useRealtime } from "@/providers/realtime-provider";
 
 const POLL_MS = 60_000;
 
@@ -19,14 +20,17 @@ export function NotificationBell({ allHref }: { allHref: string }) {
   const text = useNotificationText();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { connectionState } = useRealtime();
+  const isLive = connectionState === "live";
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Lightweight polling (no WebSockets); paused while the tab is hidden by TanStack Query defaults.
+  // Use Socket.IO push when live; fall back to conservative 60s polling when disconnected/disabled.
   const countQuery = useQuery({
     queryKey: queryKeys.notifications.unreadCount,
     queryFn: () => notificationsService.unreadCount(),
-    refetchInterval: POLL_MS,
+    refetchInterval: isLive ? false : POLL_MS,
+    refetchIntervalInBackground: false,
     staleTime: 30_000,
   });
 
